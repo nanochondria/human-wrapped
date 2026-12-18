@@ -82,19 +82,25 @@
         TRANSMISSION ARMED
       </div>
       <p class="text-sm leading-relaxed text-champagne">
-        We'll email your unlocked link as soon as your timer hits zero.
+        Armed — OTP will be dispatched within 5 minutes of unlock.
       </p>
-      <form method="post" action="/w/{{ wrapped.slug }}/logout" class="pt-1">
-        <button type="submit"
-          class="font-mono text-[10.5px] text-ivory/55 hover:text-solar-gold underline underline-offset-4 transition">
-          Use a different browser / clear session
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+        <button id="armed-enter-code-btn" type="button"
+          class="font-mono text-[10.5px] text-solar-gold hover:text-champagne underline underline-offset-4 transition">
+          Already have your 6-digit code?
         </button>
-      </form>
+        <form method="post" action="/w/{{ wrapped.slug }}/logout">
+          <button type="submit"
+            class="font-mono text-[10.5px] text-ivory/55 hover:text-solar-gold underline underline-offset-4 transition">
+            Use a different browser / clear session
+          </button>
+        </form>
+      </div>
     </div>
 
-    <!-- Email OTP Verification Gate (available early for pre-registration & at unlock time) -->
+    <!-- Email OTP Verification Gate (revealed only within 5 minutes of unlock or after unlock time) -->
     <div id="otp-gate-panel"
-      class="{{ 'hidden' if wrapped.is_armed else '' }} rounded-2xl border border-solar-gold/55 bg-hull/95 p-6 shadow-gold-glow space-y-4">
+      class="hidden rounded-2xl border border-solar-gold/55 bg-hull/95 p-6 shadow-gold-glow space-y-4">
       <div class="rounded-xl border border-solar-gold/40 bg-obsidian/90 px-3.5 py-2.5 space-y-1">
         <p id="otp-early-hint" class="font-mono text-[10px] tracking-[0.14em] uppercase text-solar-gold">
           VERIFY EMAIL TO ARM OR UNLOCK
@@ -117,6 +123,12 @@
           class="w-full rounded-lg bg-solar-gold px-4 py-3 font-display font-bold text-xs tracking-[0.1em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50">
           Send Unlock Code
         </button>
+        <div class="text-center">
+          <button id="recipient-have-code-btn" type="button"
+            class="font-mono text-[10.5px] text-solar-gold/85 hover:text-champagne underline underline-offset-4 transition">
+            Already have a 6-digit code? Enter it
+          </button>
+        </div>
       </form>
 
       <form id="recipient-otp-verify-form" class="hidden pt-4 border-t border-solar-gold/20 space-y-3">

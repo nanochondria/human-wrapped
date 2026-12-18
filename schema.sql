@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS public.wrappeds (
     music_track TEXT,
     pending_email_enc TEXT,
     unlock_utc_at TIMESTAMPTZ,
+    pending_otp_hash TEXT,
+    pending_otp_expires_at TIMESTAMPTZ,
     unlock_email_sent_at TIMESTAMPTZ,
     unlocked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -98,6 +100,8 @@ END $$;
 -- 6. Migration SQL for Early OTP Pre-Registration & Scheduled Unlock Delivery
 ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS pending_email_enc TEXT;
 ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS unlock_utc_at TIMESTAMPTZ;
+ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS pending_otp_hash TEXT;
+ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS pending_otp_expires_at TIMESTAMPTZ;
 ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS unlock_email_sent_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS wrappeds_pending_unlock_idx

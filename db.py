@@ -306,6 +306,8 @@ def pre_register_or_unlock_wrapped(
                     "unlocked_at": now_iso,
                     "unlock_utc_at": unlock_iso,
                     "pending_email_enc": None,
+                    "pending_otp_hash": None,
+                    "pending_otp_expires_at": None,
                     "unlock_email_sent_at": now_iso,
                 }
             )
@@ -323,10 +325,12 @@ def pre_register_or_unlock_wrapped(
             raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
 
         first_unlock = existing.get("unlocked_at") is None
-        if existing.get("status") != "unlocked" or first_unlock:
+        if existing.get("status") != "unlocked" or first_unlock or existing.get("pending_email_enc") or existing.get("pending_otp_hash"):
             upd_fields: dict[str, Any] = {
                 "status": "unlocked",
                 "pending_email_enc": None,
+                "pending_otp_hash": None,
+                "pending_otp_expires_at": None,
                 "unlock_utc_at": unlock_iso,
             }
             if first_unlock:
@@ -338,7 +342,7 @@ def pre_register_or_unlock_wrapped(
                 existing = upd.data[0]
         return existing, True, first_unlock
 
-    # Early pre-registration before unlock_utc_at: keep status='locked' and store encrypted email
+    # Early pre-registration inside 5-minute window before unlock_utc_at: keep status='locked' and store encrypted email
     enc_email = encrypt_email(email)
     pre_resp = (
         client.table("wrappeds")
@@ -347,6 +351,8 @@ def pre_register_or_unlock_wrapped(
                 "claimed_email_hash": email_hash,
                 "pending_email_enc": enc_email,
                 "unlock_utc_at": unlock_iso,
+                "pending_otp_hash": None,
+                "pending_otp_expires_at": None,
                 "unlock_email_sent_at": None,
             }
         )
@@ -372,18 +378,52 @@ def pre_register_or_unlock_wrapped(
     return (upd.data[0] if upd.data else existing), False, False
 
 
-def finalize_magic_link_unlock(wrapped_id: str, email_hash: str) -> tuple[dict[str, Any], bool]:
+def verify_recipient_code(wrapped: dict[str, Any], email: str, code: str) -> str:
+    """Verify either a cron-dispatched pending OTP on wrappeds or an otp_challenges code."""
+    cleaned_code = code.strip()
+    if len(cleaned_code) != 6 or not cleaned_code.isdigit():
+        raise OTPError("Enter the 6-digit numeric verification code.", status_code=400)
+
+    email_hash = sha256_hex(email)
+    pending_hash = wrapped.get("pending_otp_hash")
+    pending_exp = wrapped.get("pending_otp_expires_at")
+    if (
+        pending_hash
+        and pending_exp
+        and wrapped.get("claimed_email_hash") == email_hash
+        and sha256_hex(cleaned_code) == pending_hash
+        and datetime.now(timezone.utc) <= _parse_iso_utc(str(pending_exp))
+    ):
+        require_supabase().table("wrappeds").update(
+            {"pending_otp_hash": None, "pending_otp_expires_at": None}
+        ).eq("id", wrapped["id"]).execute()
+        return email_hash
+
+    return verify_otp_challenge(scope=f"wrapped:{wrapped['slug']}", email=email, code=cleaned_code)
+
+
+def finalize_unlocked_wrapped(wrapped_id: str, email_hash: str) -> tuple[dict[str, Any], bool]:
     """Transition a claimed Wrapped to unlocked (firing first_unlock=True only if unlocked_at was NULL)."""
     client = require_supabase()
     existing = get_wrapped_by_id(wrapped_id)
     if existing is None:
         raise OTPError("Wrapped not found.", status_code=404)
     if existing.get("claimed_email_hash") != email_hash:
-        raise OTPError("Invalid unlock token for this recipient.", status_code=403)
+        raise OTPError("Invalid recipient for this Wrapped.", status_code=403)
 
     first_unlock = existing.get("unlocked_at") is None
-    if existing.get("status") != "unlocked" or first_unlock or existing.get("pending_email_enc"):
-        upd_fields: dict[str, Any] = {"status": "unlocked", "pending_email_enc": None}
+    if (
+        existing.get("status") != "unlocked"
+        or first_unlock
+        or existing.get("pending_email_enc")
+        or existing.get("pending_otp_hash")
+    ):
+        upd_fields: dict[str, Any] = {
+            "status": "unlocked",
+            "pending_email_enc": None,
+            "pending_otp_hash": None,
+            "pending_otp_expires_at": None,
+        }
         if first_unlock:
             upd_fields["unlocked_at"] = datetime.now(timezone.utc).isoformat()
         upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
@@ -392,28 +432,33 @@ def finalize_magic_link_unlock(wrapped_id: str, email_hash: str) -> tuple[dict[s
     return existing, first_unlock
 
 
-def get_pending_unlock_dispatches() -> list[dict[str, Any]]:
+def claim_due_pending_unlock_dispatches(window_minutes: int = 5) -> list[dict[str, Any]]:
+    """Atomically stamp unlock_email_sent_at=now() on due rows so duplicate cron pings never double-send."""
     client = require_supabase()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_utc = datetime.now(timezone.utc)
+    cutoff_iso = (now_utc + timedelta(minutes=window_minutes)).isoformat()
     resp = (
         client.table("wrappeds")
-        .select("id, slug, sender_name, claimed_email_hash, pending_email_enc, unlock_utc_at")
+        .update({"unlock_email_sent_at": now_utc.isoformat()})
         .not_.is_("pending_email_enc", "null")
         .is_("unlock_email_sent_at", "null")
-        .lte("unlock_utc_at", now_iso)
+        .lte("unlock_utc_at", cutoff_iso)
         .execute()
     )
     return resp.data or []
 
 
-def mark_unlock_email_sent(wrapped_id: str) -> None:
-    client = require_supabase()
-    client.table("wrappeds").update(
-        {
-            "pending_email_enc": None,
-            "unlock_email_sent_at": datetime.now(timezone.utc).isoformat(),
-        }
-    ).eq("id", wrapped_id).execute()
+def finalize_cron_otp_dispatch(
+    wrapped_id: str,
+    otp_hash: str | None = None,
+    otp_expires_at: datetime | None = None,
+) -> None:
+    """Clear pending_email_enc immediately and persist hashed cron OTP with expiry."""
+    fields: dict[str, Any] = {"pending_email_enc": None}
+    if otp_hash and otp_expires_at:
+        fields["pending_otp_hash"] = otp_hash
+        fields["pending_otp_expires_at"] = otp_expires_at.astimezone(timezone.utc).isoformat()
+    require_supabase().table("wrappeds").update(fields).eq("id", wrapped_id).execute()
 
 
 def get_reply_by_wrapped_id(wrapped_id: str) -> dict[str, Any] | None:

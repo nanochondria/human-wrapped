@@ -288,3 +288,18 @@ Chronological log of all files, configurations, templates, backend modules, visu
 - **Created `.github/workflows/dispatch-unlocks.yml`:**
   - Runs every `5` minutes (`*/5 * * * *`) and supports manual `workflow_dispatch` triggers.
   - Sends `POST /api/cron/dispatch-unlocks` to `vars.PUBLIC_BASE_URL` (defaulting to `https://human-wrapped.vercel.app`) with `X-Cron-Secret: ${{ secrets.CRON_SECRET }}`, `concurrency` guard, and `2`-minute job timeout.
+
+---
+
+## [Phase 26] 5-Minute Unlock Window Gate & Cron-Only OTP Dispatch
+- **Created `.env.example`:** Included all required environment variables including `CRON_SECRET` and `PUBLIC_BASE_URL` placeholders.
+- **Updated `schema.sql` & `db.py`:**
+  - Added `pending_otp_hash TEXT` and `pending_otp_expires_at TIMESTAMPTZ` columns + idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration SQL to `public.wrappeds`.
+  - Replaced legacy magic-link dispatch helpers with atomic `claim_due_pending_unlock_dispatches(window_minutes=5)`, `finalize_cron_otp_dispatch()`, `verify_recipient_code()`, and `finalize_unlocked_wrapped()`. Kept `INSTANT_UNLOCK_TESTING = False`.
+- **Removed "wrapped is ready" emails (`emailer.py`, `main.py`):**
+  - Removed `send_unlocked_link_email()` and `?unlock_token=` auto-email paths; cron dispatches ONLY a fresh 6-digit OTP (`send_otp_email()`) within `unlock_utc_at <= now(UTC) + 5 minutes` and clears `pending_email_enc` immediately.
+- **Enforced 5-minute window (`templates/teaser.html`, `static/js/recipient_gate.js`, `main.py`):**
+  - Client hides OTP gate whenever `remaining_ms > 5 * 60 * 1000` and reveals it when `remaining_ms <= 5 * 60 * 1000` or `Date.now() >= unlock_target_ms`.
+  - Server enforces `recipient_local_now >= unlock_local_dt - timedelta(minutes=5)` via `_enforce_recipient_otp_window()` on `/api/w/{slug}/otp/request` and `/verify`.
+  - Armed state shows `"Armed — OTP will be dispatched within 5 minutes of unlock."` with option to enter an already-dispatched 6-digit code.
+- **Recompiled `static/css/output.css`** via `bin/tailwindcss.exe` (`Done in 951ms`) and verified end-to-end mocked `TestClient` suite.

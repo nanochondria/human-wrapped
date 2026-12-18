@@ -19,10 +19,15 @@
   const sendBtn = document.getElementById("recipient-send-btn");
   const verifyBtn = document.getElementById("recipient-verify-btn");
   const resendBtn = document.getElementById("recipient-resend-btn");
+  const haveCodeBtn = document.getElementById("recipient-have-code-btn");
+  const armedEnterCodeBtn = document.getElementById("armed-enter-code-btn");
   const cooldownEl = document.getElementById("recipient-cooldown");
   const statusEl = document.getElementById("recipient-gate-status");
 
+  const FIVE_MIN_MS = 5 * 60 * 1000;
   let unlockedUI = false;
+  let otpShown = false;
+  let manualOtpOverride = false;
   let cooldownTimer = null;
 
   const setStatus = (msg, err = false) => setElStatus(statusEl, msg, err);
@@ -39,34 +44,25 @@
     return -new Date().getTimezoneOffset();
   }
 
-  function showOtpOnly() {
-    if (unlockedUI) return;
-    unlockedUI = true;
-    countdownPanel?.classList.add("hidden");
-    armedPanel?.classList.add("hidden");
-    otpPanel?.classList.remove("hidden");
-    if (otpEarlyHint) otpEarlyHint.textContent = "UNLOCK WINDOW OPEN";
+  function showOtpGate(hideCountdown) {
+    if (hideCountdown) {
+      unlockedUI = true;
+      countdownPanel?.classList.add("hidden");
+      armedPanel?.classList.add("hidden");
+    }
+    if (!otpShown) {
+      otpShown = true;
+      otpPanel?.classList.remove("hidden");
+    }
+    if (otpEarlyHint) {
+      otpEarlyHint.textContent = hideCountdown ? "UNLOCK WINDOW OPEN" : "5-MINUTE WINDOW OPEN — ARM YOUR EMAIL";
+    }
   }
 
-  const targetDate = gate.unlock_utc_at ? new Date(gate.unlock_utc_at) : parseLocalTarget(gate.unlock_local_dt);
+  const unlockTargetMs = (gate.unlock_utc_at ? new Date(gate.unlock_utc_at) : parseLocalTarget(gate.unlock_local_dt)).getTime();
 
-  function updateCountdown() {
-    if (unlockedUI) return;
-    if (gate.instant_unlock) {
-      showOtpOnly();
-      return;
-    }
-    const diffMs = targetDate.getTime() - Date.now();
-    if (diffMs <= 0) {
-      if (gate.is_armed) {
-        unlockedUI = true;
-        window.location.reload();
-        return;
-      }
-      showOtpOnly();
-      return;
-    }
-    const totalSec = Math.floor(diffMs / 1000);
+  function renderCountdown(remainingMs) {
+    const totalSec = Math.max(0, Math.floor(remainingMs / 1000));
     const days = Math.floor(totalSec / 86400);
     const hours = Math.floor((totalSec % 86400) / 3600);
     const mins = Math.floor((totalSec % 3600) / 60);
@@ -76,6 +72,35 @@
     if (hoursEl) hoursEl.textContent = String(hours).padStart(2, "0");
     if (minsEl) minsEl.textContent = String(mins).padStart(2, "0");
     if (secsEl) secsEl.textContent = String(secs).padStart(2, "0");
+  }
+
+  function updateCountdown() {
+    if (unlockedUI) return;
+    const remainingMs = unlockTargetMs - Date.now();
+    const unlockReached = Boolean(gate.instant_unlock) || Date.now() >= unlockTargetMs || remainingMs <= 0;
+
+    if (gate.is_armed && !manualOtpOverride) {
+      if (unlockReached) {
+        unlockedUI = true;
+        window.location.reload();
+        return;
+      }
+      renderCountdown(remainingMs);
+      return;
+    }
+
+    if (unlockReached) {
+      showOtpGate(true);
+      return;
+    }
+
+    if (remainingMs <= FIVE_MIN_MS) {
+      showOtpGate(false);
+    } else if (!manualOtpOverride) {
+      otpShown = false;
+      otpPanel?.classList.add("hidden");
+    }
+    renderCountdown(remainingMs);
   }
 
   updateCountdown();
@@ -133,8 +158,22 @@
     requestRecipientOtp();
   });
 
+  haveCodeBtn?.addEventListener("click", () => {
+    verifyForm?.classList.remove("hidden");
+    (emailInput?.value ? codeInput : emailInput)?.focus();
+  });
+
+  armedEnterCodeBtn?.addEventListener("click", () => {
+    manualOtpOverride = true;
+    armedPanel?.classList.add("hidden");
+    otpPanel?.classList.remove("hidden");
+    verifyForm?.classList.remove("hidden");
+    emailInput?.focus();
+  });
+
   verifyForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (emailInput && !emailInput.reportValidity()) return;
     const email = (emailInput?.value || "").trim();
     const code = (codeInput?.value || "").trim();
     if (verifyBtn) verifyBtn.disabled = true;

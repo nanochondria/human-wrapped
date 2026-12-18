@@ -1,6 +1,5 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
-import html
 import os
 import smtplib
 from email.message import EmailMessage
@@ -58,44 +57,6 @@ def send_otp_email(to_email: str, code: str, heading: str = "Your Human Wrapped 
         "This code expires in 10 minutes. Never share this code with anyone."
     )
     _smtp_send(to_email=to_email, subject=heading, body=body)
-
-
-def send_unlocked_link_email(to_email: str, sender_name: str, magic_url: str) -> None:
-    subject = f"{sender_name}'s 2026 Human Wrapped is Unlocked"
-    body = (
-        f"Good news — {sender_name} made a 2026 Human Wrapped for you, and your unlock timer has arrived.\n\n"
-        f"Open your unlocked Wrapped anytime using your private link:\n{magic_url}\n\n"
-        "Save your story cards, watch your transmission, and send a letter back from Tau Ceti orbit."
-    )
-    safe_sender = html.escape(sender_name)
-    safe_url = html.escape(magic_url, quote=True)
-    html_body = f"""<!DOCTYPE html>
-<html>
-  <body style="margin:0;padding:24px;background-color:#07080B;color:#F4EFE4;font-family:Inter,Arial,sans-serif;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#111318;border:1px solid #F2B84B;border-radius:16px;overflow:hidden;">
-      <tr>
-        <td style="padding:28px 24px;text-align:center;">
-          <p style="margin:0 0 8px 0;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:#F2B84B;">
-            PRIORITY DISPATCH // TAU CETI ORBIT
-          </p>
-          <h1 style="margin:0 0 14px 0;font-size:22px;line-height:1.3;color:#FFE299;">
-            {safe_sender} made a 2026 Human Wrapped for you
-          </h1>
-          <p style="margin:0 0 24px 0;font-size:14px;line-height:1.6;color:#F4EFE4;">
-            Your airlock timer hit zero. Tap below to enter your private 2026 story experience anytime.
-          </p>
-          <a href="{safe_url}" style="display:inline-block;padding:14px 26px;background-color:#F2B84B;color:#07080B;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:0.1em;text-transform:uppercase;border-radius:10px;">
-            OPEN YOUR WRAPPED &rarr;
-          </a>
-          <p style="margin:22px 0 0 0;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.5;color:#B88228;word-break:break-all;">
-            {safe_url}
-          </p>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>"""
-    _smtp_send(to_email=to_email, subject=subject, body=body, html_body=html_body)
 
 
 def send_unlock_alert(recipient_label: str, slug: str, unlocked_at_iso: str) -> None:
