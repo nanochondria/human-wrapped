@@ -1,0 +1,55 @@
+{% from "cards/_chrome.html" import story_top_bar, slide_one_cue %}
+<section
+  data-slide-index="{{ slide_index }}"
+  data-template-id="2"
+  data-export-card="true"
+  class="safe-story-shell relative w-full h-full flex flex-col justify-between overflow-hidden bg-obsidian select-none"
+>
+  <!-- Subtle ambient glow behind sleeve -->
+  <div
+    class="pointer-events-none absolute inset-0 opacity-60"
+    style="background: radial-gradient(circle at 50% 38%, rgba(242, 184, 75, 0.14), transparent 65%);"
+  ></div>
+
+  {{ story_top_bar(slide_index, total_slides, show_save=true) }}
+
+  <div class="relative z-10 flex-1 flex flex-col justify-center py-1 min-h-0">
+    <!-- Golden vinyl record disc peeking out from the top edge -->
+    <div class="relative mx-auto photo-frame-4x5 pt-4">
+      <div
+        class="pointer-events-none absolute left-1/2 -translate-x-1/2 -top-1 w-[68%] aspect-square rounded-full border border-solar-gold/60 shadow-gold-glow"
+        style="background: repeating-radial-gradient(circle at center, #B88228 0px, #F2B84B 2px, #111318 4px, #FFE299 6px, #111318 8px);"
+        aria-hidden="true"
+      >
+        <div class="absolute inset-[34%] rounded-full bg-obsidian border border-solar-gold/80 flex items-center justify-center">
+          <div class="w-2.5 h-2.5 rounded-full bg-solar-gold"></div>
+        </div>
+      </div>
+
+      <!-- Hull Carbon vinyl archive sleeve bordered in Solar Gold -->
+      <div class="relative z-10 rounded-xl bg-hull border border-solar-gold/80 p-3 shadow-[0_18px_45px_rgba(0,0,0,0.85)]">
+        <!-- Completely unobstructed 4:5 photo frame (zero overlays, badges, or lines) -->
+        <div class="w-full overflow-hidden rounded-lg bg-obsidian">
+          <img
+            src="{{ slide.photo_url }}"
+            alt="Our Core Memory"
+            crossorigin="anonymous"
+            class="w-full aspect-[4/5] object-cover block"
+          />
+        </div>
+
+        <!-- Below the frame: Gold prompt heading + <= 10 words caption -->
+        <div class="pt-3.5 pb-1 px-1 text-center">
+          <h2 class="font-display font-bold text-[12px] tracking-[0.2em] uppercase text-solar-gold">
+            OUR CORE MEMORY
+          </h2>
+          <p class="mt-1.5 font-sans font-semibold text-[16px] leading-snug text-ivory break-words">
+            {{ slide.answer_text }}
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {{ slide_one_cue(is_first_slide) }}
+</section>

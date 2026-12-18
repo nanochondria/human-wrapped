@@ -1,0 +1,62 @@
+{% from "cards/_chrome.html" import story_top_bar, slide_one_cue %}
+<section
+  data-slide-index="{{ slide_index }}"
+  data-template-id="3"
+  data-export-card="true"
+  class="safe-story-shell relative w-full h-full flex flex-col justify-between overflow-hidden bg-obsidian select-none"
+>
+  <!-- Glowing Astrophage crimson-and-gold bokeh backdrop -->
+  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+    <div class="absolute -top-12 -left-10 w-64 h-64 rounded-full bg-astrophage/35 blur-3xl"></div>
+    <div class="absolute top-1/3 -right-12 w-56 h-56 rounded-full bg-solar-gold/25 blur-3xl"></div>
+    <div class="absolute -bottom-10 left-1/4 w-60 h-60 rounded-full bg-astrophage/25 blur-3xl"></div>
+  </div>
+
+  {{ story_top_bar(slide_index, total_slides, show_save=true) }}
+
+  <div class="relative z-10 flex-1 flex flex-col justify-center py-2 min-h-0">
+    <!-- Serrated-edge champagne telemetry printout -->
+    <div class="serrated-paper mx-auto w-full max-w-[330px] px-4 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+      <!-- Header -->
+      <div class="border-b-2 border-obsidian pb-2 flex items-center justify-between gap-2">
+        <h2 class="font-display font-extrabold text-[13px] tracking-[0.12em] uppercase text-obsidian">
+          HAIL MARY LOG 2026
+        </h2>
+        <span class="font-mono text-[9px] font-bold tracking-[0.14em] px-1.5 py-0.5 bg-obsidian text-paper">
+          REC//03
+        </span>
+      </div>
+
+      <!-- Dynamic vertical list of 2 to 7 itemized LOG 01 .. LOG 07 entries -->
+      {% set lines = slide.log_lines or [] %}
+      <ol class="my-2 divide-y divide-obsidian/15">
+        {% for entry in lines[:7] %}
+        <li class="py-1 flex items-baseline gap-2.5">
+          <span class="font-mono text-[9.5px] font-bold tracking-[0.12em] text-astrophage shrink-0">
+            LOG {{ "%02d" | format(loop.index) }}
+          </span>
+          <span class="font-mono text-[11px] leading-tight text-obsidian font-medium break-words">
+            {{ entry }}
+          </span>
+        </li>
+        {% endfor %}
+      </ol>
+
+      <!-- Footer: Mission telemetry barcode and timestamp strip -->
+      <div class="border-t-2 border-obsidian pt-2.5 mt-1">
+        <div class="flex items-end gap-[2px] h-5 w-full overflow-hidden" aria-hidden="true">
+          {% for w in [2,1,3,1,2,2,1,4,1,2,1,3,2,1,1,3,2,1,4,1,2,1,2,3,1,2,1,3,1,2,2,1,3,1,2,1,2,4,1,2] %}
+          <div class="bg-obsidian h-full shrink-0" style="width: {{ w }}px;"></div>
+          <div class="bg-transparent h-full shrink-0" style="width: {{ 2 if loop.index is odd else 1 }}px;"></div>
+          {% endfor %}
+        </div>
+        <div class="mt-1.5 flex items-center justify-between font-mono text-[9px] tracking-[0.16em] uppercase text-obsidian/75">
+          <span>SOL SYSTEM → TAU CETI</span>
+          <span>2026.365 // OK</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {{ slide_one_cue(is_first_slide) }}
+</section>

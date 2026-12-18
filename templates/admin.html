@@ -1,0 +1,463 @@
+{% extends "base.html" %}
+{% block title %}Admin Mission Control // Human Wrapped 2026{% endblock %}
+
+{% block body %}
+<div class="min-h-[100dvh] bg-obsidian text-ivory flex flex-col">
+  <!-- Top Mission Control Bar -->
+  <header class="border-b border-solar-gold/25 bg-hull/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4 min-w-0">
+        <div>
+          <p class="font-mono text-[10px] tracking-[0.22em] uppercase text-solar-gold">
+            TAU CETI MISSION CONTROL // ADMIN PORTAL
+          </p>
+          <h1 class="font-display font-extrabold text-lg tracking-tight text-champagne">
+            HUMAN WRAPPED 2026
+          </h1>
+        </div>
+        {% if after_cutoff %}
+        <span class="px-3 py-1 rounded-full border border-astrophage bg-astrophage/20 font-mono text-[10px] tracking-[0.14em] uppercase text-ivory">
+          Jan 15 Cutoff Active — Creation Locked
+        </span>
+        {% endif %}
+      </div>
+
+      <div class="flex items-center gap-3 shrink-0">
+        <a
+          href="/admin/preview/demo"
+          target="_blank"
+          class="px-3.5 py-2 rounded-lg border border-solar-gold/40 bg-obsidian font-mono text-xs text-champagne hover:bg-solar-gold/15 transition"
+        >
+          Demo Preview ↗
+        </a>
+        <button
+          id="new-wrapped-btn"
+          type="button"
+          {% if after_cutoff %}disabled{% endif %}
+          class="px-4 py-2 rounded-lg bg-solar-gold text-obsidian font-display font-bold text-xs tracking-[0.08em] uppercase hover:bg-champagne transition disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          + New Wrapped
+        </button>
+        <form method="post" action="/admin/logout">
+          <button
+            type="submit"
+            class="px-3.5 py-2 rounded-lg border border-ivory/20 bg-obsidian font-mono text-xs text-ivory/80 hover:border-solar-gold/50 hover:text-ivory transition"
+          >
+            Log Out
+          </button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-6 py-8 flex-1 space-y-8">
+    <!-- Global Toast / Status -->
+    <div id="admin-alert" class="hidden rounded-xl border px-4 py-3 font-mono text-xs"></div>
+
+    <!-- Wrapped Dashboard Table -->
+    <section class="rounded-2xl border border-solar-gold/30 bg-hull overflow-hidden shadow-gold-glow">
+      <div class="px-6 py-4 border-b border-solar-gold/20 flex items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display font-bold text-sm tracking-[0.1em] uppercase text-solar-gold">
+            Wrappeds Roster
+          </h2>
+          <p class="mt-0.5 text-xs text-ivory/65">
+            Drafts &amp; Locked Wrappeds stay editable until the recipient verifies their OTP. Unlocked Wrappeds are permanently immutable.
+          </p>
+        </div>
+        <span id="roster-count" class="font-mono text-xs text-champagne/90">
+          {{ wrappeds | length }} total
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-solar-gold/20 bg-obsidian/60 font-mono text-[10.5px] tracking-[0.16em] uppercase text-solar-gold/85">
+              <th class="px-5 py-3">Friend / Recipient</th>
+              <th class="px-5 py-3">Status</th>
+              <th class="px-5 py-3">Target Unlock (Local)</th>
+              <th class="px-5 py-3">Reply Letter</th>
+              <th class="px-5 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="wrappeds-tbody" class="divide-y divide-solar-gold/15 text-sm">
+            <!-- Hydrated by admin_builder.js -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="empty-roster" class="hidden px-6 py-12 text-center">
+        <p class="font-mono text-xs tracking-[0.18em] uppercase text-solar-gold/80">
+          NO WRAPPEDS IN ORBIT YET
+        </p>
+        <p class="mt-2 text-sm text-ivory/65">
+          Click <span class="text-champagne font-semibold">+ New Wrapped</span> to craft your first 2026 story.
+        </p>
+      </div>
+    </section>
+
+    <!-- Wrapped Builder Drawer / Section -->
+    <section id="builder-panel" class="hidden rounded-2xl border border-solar-gold/45 bg-hull p-6 shadow-gold-glow space-y-6">
+      <div class="flex items-center justify-between gap-4 pb-4 border-b border-solar-gold/20">
+        <div>
+          <p class="font-mono text-[10px] tracking-[0.2em] uppercase text-solar-gold">
+            WRAPPED BUILDER // 3-ACT STORY COMPOSER
+          </p>
+          <h2 id="builder-heading" class="mt-1 font-display font-extrabold text-lg text-champagne">
+            New Human Wrapped
+          </h2>
+        </div>
+        <button
+          id="builder-cancel-btn"
+          type="button"
+          class="px-3.5 py-2 rounded-lg border border-ivory/20 bg-obsidian font-mono text-xs text-ivory/80 hover:border-solar-gold/50 transition"
+        >
+          Close Builder
+        </button>
+      </div>
+
+      <div id="builder-error" class="hidden rounded-lg border border-astrophage/70 bg-astrophage/15 px-4 py-3 font-mono text-xs text-ivory"></div>
+
+      <!-- Metadata Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label for="b-recipient-label" class="block font-mono text-[10.5px] tracking-[0.15em] uppercase text-solar-gold/90 mb-1.5">
+            Recipient Label (Unique) *
+          </label>
+          <input
+            id="b-recipient-label"
+            type="text"
+            maxlength="80"
+            placeholder="e.g. Alex Chen"
+            class="w-full rounded-lg border border-solar-gold/30 bg-obsidian px-3.5 py-2.5 text-sm text-ivory focus:border-solar-gold focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label for="b-sender-name" class="block font-mono text-[10.5px] tracking-[0.15em] uppercase text-solar-gold/90 mb-1.5">
+            Sender Name *
+          </label>
+          <input
+            id="b-sender-name"
+            type="text"
+            maxlength="60"
+            value="{{ sender_default }}"
+            class="w-full rounded-lg border border-solar-gold/30 bg-obsidian px-3.5 py-2.5 text-sm text-ivory focus:border-solar-gold focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label for="b-unlock-dt" class="block font-mono text-[10.5px] tracking-[0.15em] uppercase text-solar-gold/90 mb-1.5">
+            Target Unlock (Recipient Local) *
+          </label>
+          <div class="flex items-center gap-2">
+            <input
+              id="b-unlock-dt"
+              type="datetime-local"
+              class="flex-1 min-w-0 rounded-lg border border-solar-gold/30 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-ivory focus:border-solar-gold focus:outline-none"
+            />
+            <button
+              id="b-unlock-plus-5m"
+              type="button"
+              class="shrink-0 px-2.5 py-2.5 rounded-lg border border-solar-gold/45 bg-obsidian font-mono text-[11px] text-solar-gold hover:bg-solar-gold/15 transition"
+              title="Set unlock time to 5 minutes from now"
+            >
+              +5m
+            </button>
+          </div>
+          <p class="mt-1 font-mono text-[10px] text-ivory/50">No date cap (testing mode) • Defaults to +5m from now</p>
+        </div>
+      </div>
+
+      <!-- Act 1 Story Cards (2 to 5 unique templates) -->
+      <div class="rounded-xl border border-solar-gold/25 bg-obsidian/60 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-sm uppercase tracking-[0.08em] text-champagne">
+              Act 1 — Memory Story Cards (<span id="slides-count">0</span>/5)
+            </h3>
+            <p class="text-xs text-ivory/65">
+              Choose 2 to 5 distinct templates (1–7). Duplicate templates are blocked. Reorder freely with ↑ / ↓.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select
+              id="add-template-select"
+              class="rounded-lg border border-solar-gold/35 bg-hull px-3 py-2 font-mono text-xs text-ivory focus:border-solar-gold focus:outline-none"
+            >
+              <option value="1">T1 — This Year Defines (≤10 words)</option>
+              <option value="2">T2 — Our Core Memory (4:5 Photo + ≤10 words)</option>
+              <option value="3">T3 — Hail Mary Log 2026 (2–7 lines, ≤45 chars)</option>
+              <option value="4">T4 — Peak Chaos (4:5 Photo + ≤10 words)</option>
+              <option value="5">T5 — Something You Did That Mattered (≤20 words)</option>
+              <option value="6">T6 — Our Unmatched Vibe (4:5 Photo + ≤10 words)</option>
+              <option value="7">T7 — Your 2026 Superlative (≤10 words)</option>
+            </select>
+            <button
+              id="add-slide-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-lg bg-solar-gold text-obsidian font-mono font-bold text-xs uppercase hover:bg-champagne transition"
+            >
+              + Add Card
+            </button>
+          </div>
+        </div>
+
+        <div id="slides-container" class="space-y-4"></div>
+      </div>
+
+      <!-- Act 2 Optional Video Transmission -->
+      <div class="rounded-xl border border-solar-gold/25 bg-obsidian/60 p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-sm uppercase tracking-[0.08em] text-champagne">
+              Act 2 — Personal Video Transmission (Optional)
+            </h3>
+            <p class="text-xs text-ivory/65">
+              Recommended: <strong>720p vertical/portrait MP4 (H.264/AAC)</strong>. Accepts MP4 or MOV • Duration strictly <strong>30s–120s</strong> • Size <strong>≤ 48 MB</strong>.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="video-file-input" type="file" accept="video/mp4,video/quicktime,.mp4,.mov" class="hidden" />
+            <button
+              id="choose-video-btn"
+              type="button"
+              class="px-3.5 py-2 rounded-lg border border-solar-gold/50 bg-hull font-mono text-xs text-champagne hover:bg-solar-gold/15 transition"
+            >
+              Upload Video (30s–120s)
+            </button>
+            <button
+              id="remove-video-btn"
+              type="button"
+              class="hidden px-3 py-2 rounded-lg border border-astrophage/60 bg-astrophage/15 font-mono text-xs text-ivory hover:bg-astrophage/30 transition"
+            >
+              Remove Video
+            </button>
+          </div>
+        </div>
+
+        <div id="video-progress-wrap" class="hidden space-y-1">
+          <div class="flex justify-between font-mono text-[11px] text-solar-gold">
+            <span id="video-progress-label">Preparing upload...</span>
+            <span id="video-progress-pct">0%</span>
+          </div>
+          <div class="h-2 rounded-full bg-hull overflow-hidden border border-solar-gold/20">
+            <div id="video-progress-bar" class="h-full bg-solar-gold transition-all duration-150" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <p id="video-error" class="hidden font-mono text-xs text-astrophage"></p>
+        <div id="video-attached-info" class="hidden flex items-center justify-between gap-3 rounded-lg border border-tau-emerald/45 bg-tau-emerald/10 px-3.5 py-2.5 text-xs">
+          <span id="video-meta-text" class="font-mono text-champagne"></span>
+          <a id="video-preview-link" href="#" target="_blank" class="font-mono text-solar-gold underline">Open file ↗</a>
+        </div>
+      </div>
+
+      <!-- Act 3 Closing Letter & Ambient Music -->
+      <div class="rounded-xl border border-solar-gold/25 bg-obsidian/60 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 class="font-display font-bold text-sm uppercase tracking-[0.08em] text-champagne">
+              Act 3 — Tau Ceti Closing Letter &amp; Ambient Audio
+            </h3>
+            <p class="text-xs text-ivory/65">
+              Max 2,000 characters. Signed automatically as <span id="letter-signoff-preview" class="text-champagne font-semibold">— {{ sender_default }}</span>.
+            </p>
+          </div>
+          <div class="w-full sm:w-64">
+            <label for="b-music-track" class="block font-mono text-[10px] tracking-[0.15em] uppercase text-solar-gold/90 mb-1">
+              Ambient MP3 Track
+            </label>
+            <select
+              id="b-music-track"
+              class="w-full rounded-lg border border-solar-gold/35 bg-hull px-3 py-2 font-mono text-xs text-ivory focus:border-solar-gold focus:outline-none"
+            >
+              {% for key, meta in music_tracks.items() %}
+              <option value="{{ key }}">{{ meta.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <textarea
+            id="b-closing-letter"
+            rows="7"
+            maxlength="2000"
+            placeholder="Write your closing Tau Ceti dispatch letter here..."
+            class="w-full rounded-lg border border-solar-gold/30 bg-obsidian px-4 py-3 text-sm leading-relaxed text-ivory focus:border-solar-gold focus:outline-none"
+          ></textarea>
+          <div class="mt-1 flex items-center justify-between font-mono text-[11px]">
+            <span class="text-ivory/50">Required before locking &amp; publishing.</span>
+            <span id="letter-char-count" class="text-solar-gold">0 / 2,000 chars</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Save Draft vs Publish & Lock -->
+      <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-solar-gold/20">
+        <button
+          id="save-draft-btn"
+          type="button"
+          class="px-5 py-2.5 rounded-lg border border-solar-gold/60 bg-obsidian font-display font-bold text-xs tracking-[0.08em] uppercase text-champagne hover:bg-solar-gold/15 transition"
+        >
+          Save Draft
+        </button>
+        <button
+          id="publish-lock-btn"
+          type="button"
+          class="px-5 py-2.5 rounded-lg bg-solar-gold text-obsidian font-display font-bold text-xs tracking-[0.08em] uppercase hover:bg-champagne transition shadow-gold-glow"
+        >
+          Publish &amp; Lock
+        </button>
+      </div>
+    </section>
+
+    <!-- Danger Zone: Wipe All 2026 Data -->
+    <section class="rounded-2xl border border-astrophage/50 bg-hull/80 p-6 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h3 class="font-display font-bold text-sm uppercase tracking-[0.1em] text-astrophage">
+          Danger Zone — Post-Season Data Purge
+        </h3>
+        <p class="mt-1 text-xs text-ivory/70">
+          Manually deletes all rows in <code>wrappeds</code>, <code>otp_challenges</code>, and <code>reply_letters</code> and wipes all media objects in bucket <code>wrapped2026</code>.
+        </p>
+      </div>
+      <button
+        id="open-wipe-modal-btn"
+        type="button"
+        class="px-4 py-2.5 rounded-lg border border-astrophage bg-astrophage/20 font-mono font-bold text-xs uppercase tracking-[0.12em] text-ivory hover:bg-astrophage/40 transition"
+      >
+        Wipe All 2026 Data
+      </button>
+    </section>
+  </main>
+</div>
+
+<!-- 4:5 Interactive Crop, Pan & Zoom Modal (CROPPER.md) -->
+<div id="cropper-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-md rounded-2xl border border-solar-gold/60 bg-hull p-5 shadow-gold-glow space-y-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <p class="font-mono text-[10px] tracking-[0.18em] uppercase text-solar-gold">4:5 PORTRAIT FRAMER</p>
+        <h3 class="font-display font-bold text-sm text-champagne">Crop, Pan &amp; Zoom (1080×1350)</h3>
+      </div>
+      <button id="cropper-close-x" type="button" class="font-mono text-sm text-ivory/60 hover:text-ivory px-2 py-1">✕</button>
+    </div>
+
+    <!-- 300x375 Viewport Window -->
+    <div class="flex justify-center bg-obsidian/90 rounded-xl py-3 border border-solar-gold/20">
+      <div
+        id="cropper-viewport"
+        class="relative w-[300px] h-[375px] overflow-hidden bg-black border-2 border-solar-gold cursor-grab active:cursor-grabbing select-none touch-none"
+      >
+        <canvas id="cropper-preview-canvas" width="300" height="375" class="block w-[300px] h-[375px]"></canvas>
+        <!-- Subtle Solar Gold rule-of-thirds overlay -->
+        <div class="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+          <div class="border-r border-b border-solar-gold/25"></div>
+          <div class="border-r border-b border-solar-gold/25"></div>
+          <div class="border-b border-solar-gold/25"></div>
+          <div class="border-r border-b border-solar-gold/25"></div>
+          <div class="border-r border-b border-solar-gold/25"></div>
+          <div class="border-b border-solar-gold/25"></div>
+          <div class="border-r border-solar-gold/25"></div>
+          <div class="border-r border-solar-gold/25"></div>
+          <div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Zoom Slider -->
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between font-mono text-xs">
+        <span class="text-ivory/75">Zoom (drag image or scroll wheel)</span>
+        <span id="cropper-zoom-readout" class="text-solar-gold font-bold">1.00x</span>
+      </div>
+      <input
+        id="cropper-zoom-slider"
+        type="range"
+        min="1.00"
+        max="3.00"
+        step="0.05"
+        value="1.00"
+        class="w-full accent-solar-gold"
+      />
+    </div>
+
+    <p id="cropper-upload-status" class="hidden font-mono text-xs text-champagne"></p>
+
+    <div class="flex items-center justify-between gap-2 pt-2 border-t border-solar-gold/20">
+      <button
+        id="cropper-reset-btn"
+        type="button"
+        class="px-3 py-2 rounded-lg border border-ivory/25 bg-obsidian font-mono text-xs text-ivory/80 hover:border-solar-gold/60 transition"
+      >
+        Reset Fit
+      </button>
+      <div class="flex items-center gap-2">
+        <button
+          id="cropper-cancel-btn"
+          type="button"
+          class="px-3.5 py-2 rounded-lg border border-ivory/25 bg-obsidian font-mono text-xs text-ivory/80 hover:border-ivory/50 transition"
+        >
+          Cancel
+        </button>
+        <button
+          id="cropper-confirm-btn"
+          type="button"
+          class="px-4 py-2 rounded-lg bg-solar-gold text-obsidian font-display font-bold text-xs uppercase hover:bg-champagne transition disabled:opacity-50"
+        >
+          Confirm &amp; Apply Crop
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Reply Letter Viewer Modal -->
+<div id="reply-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-lg rounded-2xl border border-solar-gold/60 bg-terminal p-6 shadow-gold-glow space-y-4">
+    <div class="flex items-center justify-between border-b border-solar-gold/25 pb-3">
+      <div>
+        <p class="font-mono text-[10px] tracking-[0.18em] uppercase text-solar-gold">INCOMING REPLY LETTER</p>
+        <h3 id="reply-modal-title" class="font-display font-bold text-base text-champagne"></h3>
+      </div>
+      <button id="reply-modal-close" type="button" class="font-mono text-sm text-ivory/70 hover:text-ivory px-2 py-1">✕</button>
+    </div>
+    <div id="reply-modal-body" class="max-h-[60vh] overflow-y-auto tau-scroll text-sm leading-relaxed text-ivory whitespace-pre-line"></div>
+    <p id="reply-modal-meta" class="font-mono text-[11px] text-solar-gold/80 pt-2 border-t border-solar-gold/20"></p>
+  </div>
+</div>
+
+<!-- Wipe All 2026 Data Confirmation Modal -->
+<div id="wipe-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-md rounded-2xl border border-astrophage bg-hull p-6 space-y-4">
+    <h3 class="font-display font-extrabold text-base uppercase text-astrophage">Confirm Wipe All 2026 Data</h3>
+    <p class="text-xs leading-relaxed text-ivory/80">
+      This permanently deletes every row in <code>wrappeds</code>, <code>otp_challenges</code>, and <code>reply_letters</code> and deletes all media files inside bucket <code>wrapped2026</code>. Type <strong class="text-champagne font-mono">WIPE 2026</strong> below to proceed.
+    </p>
+    <input
+      id="wipe-confirm-input"
+      type="text"
+      placeholder="Type WIPE 2026"
+      class="w-full rounded-lg border border-astrophage/60 bg-obsidian px-3.5 py-2.5 font-mono text-sm text-ivory focus:border-astrophage focus:outline-none"
+    />
+    <p id="wipe-error" class="hidden font-mono text-xs text-astrophage"></p>
+    <div class="flex items-center justify-end gap-2 pt-2">
+      <button id="wipe-cancel-btn" type="button" class="px-3.5 py-2 rounded-lg border border-ivory/25 bg-obsidian font-mono text-xs text-ivory/80">Cancel</button>
+      <button id="wipe-submit-btn" type="button" class="px-4 py-2 rounded-lg bg-astrophage font-mono font-bold text-xs uppercase text-ivory hover:opacity-90">Delete Everything</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.__INITIAL_WRAPPEDS__ = {{ wrappeds | tojson }};
+  window.__MUSIC_TRACKS__ = {{ music_tracks | tojson }};
+  window.__SENDER_DEFAULT__ = {{ sender_default | tojson }};
+</script>
+<script src="/static/js/cropper_4x5.js"></script>
+<script src="/static/js/admin_builder.js"></script>
+{% endblock %}

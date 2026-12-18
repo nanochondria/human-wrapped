@@ -1,0 +1,93 @@
+{% from "cards/_chrome.html" import story_top_bar, slide_one_cue %}
+<section
+  data-slide-index="{{ slide_index }}"
+  data-template-id="8"
+  class="safe-story-shell relative w-full h-full flex flex-col justify-between overflow-hidden bg-obsidian select-none"
+>
+  {{ story_top_bar(slide_index, total_slides, show_save=false) }}
+
+  <div class="relative z-10 flex-1 flex flex-col justify-between py-2.5 min-h-0 gap-2.5">
+    <!-- Header -->
+    <div class="flex items-center justify-between gap-2 shrink-0">
+      <p class="font-mono text-[10px] tracking-[0.16em] uppercase text-champagne/90 truncate">
+        FROM {{ wrapped.sender_name | upper }}
+      </p>
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-solar-gold/50 bg-hull font-mono text-[9px] tracking-[0.14em] uppercase text-solar-gold shrink-0">
+        <span class="w-1.5 h-1.5 rounded-full bg-solar-gold animate-pulse"></span>
+        TRANSMISSION
+      </span>
+    </div>
+
+    <!-- Center 9:16 portrait video container (Hail Mary Airlock Cinema Viewport) -->
+    <div
+      data-swipe-ignore="true"
+      class="relative flex-1 min-h-0 overflow-hidden flex items-center justify-center bg-black border border-solar-gold/25 rounded-lg p-1.5"
+    >
+      <!-- Black intro screen blinking "Transmission incoming ..." 3 times before video plays -->
+      <div
+        data-transmission-intro="true"
+        class="absolute inset-0 z-20 bg-black flex items-center justify-center px-6 text-center rounded-lg"
+      >
+        <span
+          data-transmission-text="true"
+          class="font-mono text-xs sm:text-sm tracking-[0.22em] uppercase text-solar-gold opacity-0"
+        >
+          Transmission incoming ...
+        </span>
+      </div>
+
+      <!-- 1px Solar Gold corner viewfinder brackets -->
+      <span class="pointer-events-none absolute top-0 left-0 w-4 h-4 border-t border-l border-solar-gold"></span>
+      <span class="pointer-events-none absolute top-0 right-0 w-4 h-4 border-t border-r border-solar-gold"></span>
+      <span class="pointer-events-none absolute bottom-0 left-0 w-4 h-4 border-b border-l border-solar-gold"></span>
+      <span class="pointer-events-none absolute bottom-0 right-0 w-4 h-4 border-b border-r border-solar-gold"></span>
+
+      {% if wrapped.video_url %}
+      <video
+        src="{{ wrapped.video_url }}"
+        controls
+        playsinline
+        preload="metadata"
+        class="w-full h-full object-contain rounded bg-black"
+      ></video>
+      {% else %}
+      <div class="h-full max-w-full aspect-[9/16] rounded bg-hull/80 border border-solar-gold/20 flex flex-col items-center justify-center text-center px-6">
+        <span class="font-mono text-[11px] tracking-[0.18em] uppercase text-solar-gold">
+          AIRLOCK VIDEO STANDBY
+        </span>
+        <p class="mt-2 font-sans text-xs text-ivory/70">
+          30s–120s vertical MP4/MOV transmission renders here when attached.
+        </p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Footer: Save Video on left + Open Final Briefing CTA on right -->
+    <div data-swipe-ignore="true" class="shrink-0 flex items-center justify-between gap-2 pt-0.5">
+      {% if wrapped.video_url %}
+      {% set dl_sep = '&' if '?' in wrapped.video_url else '?' %}
+      <a
+        href="{{ wrapped.video_url }}{{ dl_sep }}download=human-wrapped-2026.mp4"
+        download="human-wrapped-2026.mp4"
+        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-solar-gold/70 bg-hull text-champagne font-mono font-bold text-[10px] tracking-[0.14em] uppercase hover:bg-solar-gold/15 active:scale-95 transition"
+      >
+        ↓ SAVE VIDEO
+      </a>
+      {% else %}
+      <span class="inline-flex items-center px-3.5 py-2.5 rounded-lg border border-solar-gold/30 bg-hull/50 text-ivory/40 font-mono text-[10px] tracking-[0.14em] uppercase">
+        ↓ SAVE VIDEO
+      </span>
+      {% endif %}
+
+      <button
+        type="button"
+        data-open-final-briefing="true"
+        class="flex-1 inline-flex items-center justify-center px-3.5 py-2.5 rounded-lg bg-solar-gold text-obsidian font-display font-bold text-[10.5px] tracking-[0.1em] uppercase hover:bg-champagne active:scale-95 transition shadow-gold-glow"
+      >
+        OPEN FINAL BRIEFING →
+      </button>
+    </div>
+  </div>
+
+  {{ slide_one_cue(is_first_slide) }}
+</section>

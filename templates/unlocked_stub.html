@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ wrapped.sender_name }} made a 2026 Human Wrapped for you{% endblock %}
+
+{% block head_meta %}
+<meta property="og:type" content="website" />
+<meta property="og:title" content="{{ og.title }}" />
+<meta property="og:description" content="{{ og.description }}" />
+<meta property="og:image" content="{{ og.image }}" />
+<meta property="og:url" content="{{ og.url }}" />
+{% endblock %}
+
+{% block body %}
+{% include "partials/viewport_guards.html" %}
+
+<main
+  id="recipient-stage"
+  class="min-h-[100dvh] w-full bg-obsidian text-ivory orbital-rings-bg flex flex-col items-center justify-center px-6 text-center"
+  style="padding-top: calc(env(safe-area-inset-top, 0px) + 20px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);"
+>
+  <div class="w-full max-w-sm rounded-2xl border border-tau-emerald/55 bg-hull p-7 shadow-gold-glow space-y-5">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-tau-emerald/60 bg-obsidian font-mono text-[10px] tracking-[0.18em] uppercase text-tau-emerald">
+      <span class="w-1.5 h-1.5 rounded-full bg-tau-emerald"></span>
+      AIRLOCK UNLOCKED
+    </div>
+
+    <div class="space-y-2">
+      <h1 class="font-display font-extrabold text-xl text-champagne">
+        Welcome, {{ wrapped.recipient_label }}
+      </h1>
+      <p class="text-xs leading-relaxed text-ivory/75">
+        Your recipient session is verified for <span class="font-mono text-solar-gold">/w/{{ wrapped.slug }}</span>.
+        The full 3-act swipe story viewer, PNG card downloads, ambient MP3 playback, and Reply Letter composer will render here in Slice 4.
+      </p>
+    </div>
+
+    <form method="post" action="/w/{{ wrapped.slug }}/logout" class="pt-2">
+      <button
+        type="submit"
+        class="w-full rounded-lg border border-solar-gold/55 bg-obsidian px-4 py-2.5 font-mono text-xs uppercase tracking-[0.12em] text-champagne hover:bg-solar-gold/15 transition"
+      >
+        Clear Session &amp; Test Re-Entry OTP
+      </button>
+    </form>
+  </div>
+</main>
+{% endblock %}

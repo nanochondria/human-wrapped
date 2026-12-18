@@ -1,0 +1,59 @@
+{% from "cards/_chrome.html" import story_top_bar, slide_one_cue %}
+<section
+  data-slide-index="{{ slide_index }}"
+  data-template-id="4"
+  data-export-card="true"
+  class="safe-story-shell relative w-full h-full flex flex-col justify-between overflow-hidden bg-obsidian select-none"
+>
+  <!-- Deep crimson-black starlight bokeh backdrop -->
+  <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+    <div
+      class="absolute inset-0"
+      style="background: radial-gradient(circle at 50% 45%, rgba(184, 37, 42, 0.28), #07080B 72%);"
+    ></div>
+    <div class="absolute top-16 left-8 w-1.5 h-1.5 rounded-full bg-champagne/70"></div>
+    <div class="absolute top-28 right-10 w-1 h-1 rounded-full bg-solar-gold/80"></div>
+    <div class="absolute bottom-24 left-12 w-1 h-1 rounded-full bg-ivory/60"></div>
+    <div class="absolute bottom-36 right-8 w-1.5 h-1.5 rounded-full bg-solar-gold/60"></div>
+  </div>
+
+  {{ story_top_bar(slide_index, total_slides, show_save=true) }}
+
+  <div class="relative z-10 flex-1 flex flex-col justify-center py-1 min-h-0">
+    <!-- Double-bordered brushed Solar Gold collector trading card -->
+    <div class="mx-auto photo-frame-4x5-wide rounded-xl p-[3px] bg-gradient-to-br from-champagne via-solar-gold to-eridian-bronze shadow-[0_18px_45px_rgba(0,0,0,0.9)]">
+      <div class="rounded-[10px] border border-obsidian/60 bg-hull p-2.5 flex flex-col gap-2.5">
+        <!-- Top bar: SPECIMEN // 2026 on left + fixed gold badge pill PEAK CHAOS on right -->
+        <div class="flex items-center justify-between gap-2 px-0.5">
+          <span class="font-mono text-[10px] tracking-[0.18em] uppercase text-champagne/90">
+            SPECIMEN // 2026
+          </span>
+          <span class="font-display font-extrabold text-[9.5px] tracking-[0.14em] uppercase px-2.5 py-1 rounded-full bg-solar-gold text-obsidian shrink-0">
+            PEAK CHAOS
+          </span>
+        </div>
+
+        <!-- Center: Clean 4:5 photo window framed in gold foil -->
+        <div class="p-[2px] rounded-md bg-gradient-to-b from-solar-gold/90 to-eridian-bronze/80">
+          <div class="overflow-hidden rounded-[4px] bg-obsidian">
+            <img
+              src="{{ slide.photo_url }}"
+              alt="Peak Chaos"
+              crossorigin="anonymous"
+              class="w-full aspect-[4/5] object-cover block"
+            />
+          </div>
+        </div>
+
+        <!-- Bottom: Dark-gold stat plaque displaying <= 10 words caption -->
+        <div class="rounded-md border border-solar-gold/45 bg-gradient-to-r from-eridian-bronze/25 via-obsidian to-eridian-bronze/25 px-3 py-2.5 text-center">
+          <p class="font-sans font-semibold text-[14.5px] leading-snug text-ivory break-words">
+            {{ slide.answer_text }}
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {{ slide_one_cue(is_first_slide) }}
+</section>

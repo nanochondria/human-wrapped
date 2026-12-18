@@ -1,0 +1,94 @@
+{% from "cards/_chrome.html" import story_top_bar %}
+<section
+  data-slide-index="{{ slide_index }}"
+  data-template-id="9"
+  class="safe-story-shell relative w-full h-full flex flex-col justify-between overflow-hidden bg-obsidian select-none"
+>
+  {{ story_top_bar(slide_index, total_slides, show_save=false) }}
+
+  <!-- Unified #0B0D12 obsidian terminal screen enclosed in double 1px Solar Gold border -->
+  <div class="relative z-10 flex-1 min-h-0 my-2 p-[3px] border border-solar-gold/65 rounded-xl bg-terminal shadow-gold-glow flex flex-col">
+    <div class="relative flex-1 min-h-0 border border-solar-gold/45 rounded-[9px] bg-terminal flex flex-col overflow-hidden">
+      <!-- Corner telemetry coordinates -->
+      <div class="flex items-center justify-between px-3 pt-2 font-mono text-[8.5px] tracking-[0.16em] text-solar-gold/60 uppercase shrink-0">
+        <span>RA 01h 44m 04s</span>
+        <span>DEC -15° 56′ 14″</span>
+      </div>
+
+      <!-- Header: PRIORITY DISPATCH // TAU CETI ORBIT + Audio label & mute toggle -->
+      <div class="px-3.5 pt-1.5 pb-2.5 border-b border-solar-gold/30 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h2 class="font-mono font-bold text-[10.5px] tracking-[0.16em] uppercase text-solar-gold truncate">
+            PRIORITY DISPATCH // TAU CETI ORBIT
+          </h2>
+        </div>
+
+        {% if wrapped.music_track and wrapped.music_track != 'none' %}
+        <div data-swipe-ignore="true" class="flex items-center gap-1.5 shrink-0">
+          <span class="hidden sm:inline font-mono text-[9px] tracking-[0.12em] uppercase text-xenonite-blue/85">
+            {{ wrapped.music_track_label or wrapped.music_track }}
+          </span>
+          <button
+            type="button"
+            data-audio-toggle="true"
+            aria-label="Toggle ambient music"
+            title="Mute / Unmute ambient audio"
+            class="w-7 h-7 rounded-md border border-solar-gold/50 bg-obsidian/80 text-solar-gold flex items-center justify-center text-xs hover:bg-solar-gold/15 active:scale-95 transition"
+          >
+            <span data-audio-icon="unmuted">🔊</span>
+            <span data-audio-icon="muted" class="hidden">🔇</span>
+          </button>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Eridian harmonic wave divider -->
+      <div class="px-3.5 py-1.5 shrink-0 opacity-80">
+        <svg class="w-full h-3" viewBox="0 0 320 12" fill="none" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 6 Q 20 1, 40 6 T 80 6 T 120 6 T 160 6 T 200 6 T 240 6 T 280 6 T 320 6" stroke="#F2B84B" stroke-width="1" stroke-opacity="0.65" />
+          <path d="M0 6 Q 27 11, 54 6 T 108 6 T 162 6 T 216 6 T 270 6 T 320 6" stroke="#9CC3DF" stroke-width="0.9" stroke-opacity="0.55" />
+        </svg>
+      </div>
+
+      <!-- Scrollable Body: vertical scrolling isolated from horizontal swipe navigation -->
+      <div
+        data-swipe-ignore="true"
+        class="tau-scroll flex-1 min-h-0 overflow-y-auto px-4 py-2 overscroll-contain touch-pan-y select-text"
+      >
+        <div class="font-sans text-[14.5px] leading-[1.7] text-ivory whitespace-pre-line break-words">
+          {{ wrapped.closing_letter }}
+        </div>
+        <p class="mt-5 pb-3 font-display font-bold text-[13px] tracking-[0.08em] text-champagne">
+          — {{ wrapped.sender_name }}
+        </p>
+      </div>
+
+      <!-- Eridian harmonic wave divider -->
+      <div class="px-3.5 py-1 shrink-0 opacity-60">
+        <svg class="w-full h-2.5" viewBox="0 0 320 10" fill="none" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 5 Q 20 9, 40 5 T 80 5 T 120 5 T 160 5 T 200 5 T 240 5 T 280 5 T 320 5" stroke="#F2B84B" stroke-width="0.9" stroke-opacity="0.55" />
+        </svg>
+      </div>
+
+      <!-- Pinned Footer CTA: Full-width Solar Gold button WRITE A LETTER BACK -->
+      <div data-swipe-ignore="true" class="p-3 pt-1.5 shrink-0">
+        {% if is_preview %}
+        <button
+          type="button"
+          data-preview-reply-notice="true"
+          class="w-full py-3 px-4 rounded-lg bg-solar-gold text-obsidian font-display font-extrabold text-[11.5px] tracking-[0.14em] uppercase hover:bg-champagne active:scale-[0.99] transition shadow-gold-glow"
+        >
+          WRITE A LETTER BACK
+        </button>
+        {% else %}
+        <a
+          href="/w/{{ wrapped.slug }}/reply"
+          class="block w-full text-center py-3 px-4 rounded-lg bg-solar-gold text-obsidian font-display font-extrabold text-[11.5px] tracking-[0.14em] uppercase hover:bg-champagne active:scale-[0.99] transition shadow-gold-glow"
+        >
+          WRITE A LETTER BACK
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>

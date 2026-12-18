@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Transmission Not Found // Human Wrapped 2026{% endblock %}
+
+{% block body %}
+<main
+  class="min-h-[100dvh] bg-obsidian text-ivory flex items-center justify-center px-6 text-center orbital-rings-bg"
+  style="padding-top: calc(env(safe-area-inset-top, 0px) + 20px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);"
+>
+  <div class="w-full max-w-sm rounded-2xl border border-solar-gold/45 bg-hull p-7 shadow-gold-glow space-y-4">
+    <p class="font-mono text-[10.5px] tracking-[0.22em] uppercase text-solar-gold">
+      TELEMETRY 404 // SIGNAL LOST
+    </p>
+    <h1 class="font-display font-black text-2xl uppercase tracking-tight text-champagne">
+      Transmission Not Found
+    </h1>
+    <p class="text-sm leading-relaxed text-ivory/75">
+      This Tau Ceti dispatch link does not exist or has not been launched from mission control yet.
+    </p>
+    <div class="pt-2">
+      <span class="inline-block px-3 py-1 rounded-full border border-solar-gold/30 bg-obsidian font-mono text-[10px] tracking-[0.18em] uppercase text-solar-gold/80">
+        HUMAN WRAPPED // 2026
+      </span>
+    </div>
+  </div>
+</main>
+{% endblock %}

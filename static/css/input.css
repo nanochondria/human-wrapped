@@ -1,0 +1,143 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+  }
+
+  html,
+  body {
+    background-color: #07080B;
+    color: #F4EFE4;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Safe area container utilities */
+.safe-story-shell {
+  height: 100%;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.story-slide-container {
+  container-type: size;
+}
+
+.photo-frame-4x5 {
+  width: min(100%, 280px, 35cqh);
+}
+
+.photo-frame-4x5-wide {
+  width: min(100%, 296px, 36cqh);
+}
+
+/* Template 1: Concentric orbital contour rings */
+.orbital-rings-bg {
+  background-image:
+    radial-gradient(circle at 50% 48%, rgba(56, 196, 72, 0.08) 0%, transparent 56%),
+    radial-gradient(circle at 50% 48%, rgba(242, 184, 75, 0.1) 0%, transparent 70%);
+}
+
+/* Template 3: Serrated edge telemetry printout */
+.serrated-paper {
+  position: relative;
+  background-color: #F5EFE2;
+  color: #07080B;
+}
+
+.serrated-paper::before,
+.serrated-paper::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background-size: 16px 8px;
+  background-repeat: repeat-x;
+}
+
+.serrated-paper::before {
+  top: -8px;
+  background-image: linear-gradient(135deg, transparent 50%, #F5EFE2 50%),
+    linear-gradient(225deg, transparent 50%, #F5EFE2 50%);
+  background-position: 0 0;
+}
+
+.serrated-paper::after {
+  bottom: -8px;
+  background-image: linear-gradient(45deg, #F5EFE2 50%, transparent 50%),
+    linear-gradient(315deg, #F5EFE2 50%, transparent 50%);
+  background-position: 0 0;
+}
+
+/* Template 6: Twinkling 4-point starfield */
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.star-twinkle {
+  animation: starTwinkle 2.8s ease-in-out infinite;
+}
+
+.star-twinkle-slow {
+  animation: starTwinkle 4.1s ease-in-out infinite 0.7s;
+}
+
+/* Template 7: Alternating Solar Gold & Space Black radial sunburst */
+.sunburst-bg {
+  background: repeating-conic-gradient(
+    from -7.5deg at 50% 50%,
+    rgba(242, 184, 75, 0.22) 0deg 15deg,
+    #07080B 15deg 30deg
+  );
+}
+
+/* Template 9: Custom thin gold scrollbar inside Tau Ceti terminal */
+.tau-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.tau-scroll::-webkit-scrollbar-track {
+  background: rgba(242, 184, 75, 0.08);
+}
+
+.tau-scroll::-webkit-scrollbar-thumb {
+  background: rgba(242, 184, 75, 0.45);
+  border-radius: 9999px;
+}
+
+/* Template 8: Blink "Transmission incoming ..." three times on black screen */
+@keyframes blinkThreeTimes {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  28% { opacity: 0; }
+  45% { opacity: 1; }
+  60% { opacity: 0; }
+  77% { opacity: 1; }
+  94% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.blink-three {
+  animation: blinkThreeTimes 2.4s ease-in-out 1 forwards;
+}
+
+/* Hide elements marked data-export-hide during html-to-image capture */
+.is-exporting [data-export-hide="true"] {
+  visibility: hidden !important;
+}

@@ -1,0 +1,54 @@
+{# Shared top story chrome & Slide 1 bottom cue for story slides #}
+{% macro story_top_bar(slide_index, total_slides, show_save=false) -%}
+<div class="relative z-20 shrink-0 pt-1">
+  <!-- Segmented Solar Gold progress bars -->
+  <div class="flex items-center gap-1.5 mb-3" aria-label="Story progress">
+    {% for i in range(1, total_slides + 1) %}
+      <div class="h-[3px] flex-1 rounded-full overflow-hidden bg-solar-gold/20">
+        <div
+          class="h-full rounded-full transition-all duration-300 {{ 'bg-solar-gold w-full' if i <= slide_index else 'bg-transparent w-0' }}"
+        ></div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <!-- Top telemetry bar -->
+  <div class="flex items-center justify-between gap-2 text-[10px] font-mono tracking-[0.18em] uppercase text-solar-gold/90">
+    <span class="truncate">HUMAN WRAPPED // 2026</span>
+    <div class="flex items-center gap-2.5 shrink-0">
+      {% if show_save %}
+      <button
+        type="button"
+        data-export-hide="true"
+        data-save-card-btn="true"
+        data-swipe-ignore="true"
+        aria-label="Save card as PNG"
+        title="Save Card PNG"
+        class="inline-flex items-center gap-1 px-2 py-1 rounded border border-solar-gold/40 bg-obsidian/70 text-champagne hover:bg-solar-gold/15 active:scale-95 transition text-[9px] tracking-[0.14em]"
+      >
+        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M5 20h14" />
+        </svg>
+        <span>SAVE</span>
+      </button>
+      {% endif %}
+      <span class="text-ivory/80">{{ "%02d" | format(slide_index) }} / {{ "%02d" | format(total_slides) }}</span>
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro slide_one_cue(is_first_slide) -%}
+{% if is_first_slide %}
+<div
+  data-export-hide="true"
+  class="relative z-20 shrink-0 pt-2 flex items-center justify-center"
+>
+  <span class="font-mono text-[10px] tracking-[0.22em] uppercase text-solar-gold/75 animate-pulse">
+    Tap or swipe →
+  </span>
+</div>
+{% endif %}
+{%- endmacro %}

@@ -1,0 +1,119 @@
+{# Mobile/Tablet Viewport Guards, Desktop QR Blocker, Landscape Lock & In-App Browser Hint #}
+{# Included ONLY on /w/{slug} routes (never on /admin or /admin/preview/{slug}) #}
+
+<!-- 1. In-App Webview Banner (WhatsApp / Instagram / Facebook / Line) -->
+<div
+  id="inapp-browser-banner"
+  class="hidden fixed top-0 inset-x-0 z-40 px-4 pointer-events-none"
+  style="padding-top: calc(env(safe-area-inset-top, 0px) + 8px);"
+>
+  <div class="pointer-events-auto mx-auto max-w-md rounded-xl border border-solar-gold/55 bg-hull/95 backdrop-blur px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-gold-glow">
+    <p class="font-mono text-[10.5px] leading-snug text-champagne">
+      Open in Safari or Chrome for best audio &amp; downloads.
+    </p>
+    <button
+      id="dismiss-inapp-banner"
+      type="button"
+      aria-label="Dismiss browser hint"
+      class="shrink-0 font-mono text-xs text-solar-gold hover:text-ivory px-1.5 py-0.5"
+    >
+      ✕
+    </button>
+  </div>
+</div>
+
+<!-- 2. Desktop QR Blocker (non-touch screens > 1024px) -->
+<div
+  id="desktop-qr-blocker"
+  class="hidden fixed inset-0 z-50 bg-obsidian text-ivory flex flex-col items-center justify-center px-6 text-center select-none"
+>
+  <div class="max-w-md w-full rounded-2xl border border-solar-gold/50 bg-hull p-8 shadow-gold-glow space-y-5">
+    <p class="font-mono text-[10.5px] tracking-[0.22em] uppercase text-solar-gold">
+      MOBILE &amp; TABLET PORTRAIT DISPATCH
+    </p>
+    <h2 class="font-display font-extrabold text-lg leading-snug text-champagne">
+      Human Wrapped is built for mobile &amp; tablet — scan this QR code on your phone to open yours
+    </h2>
+    <div class="mx-auto inline-block p-3 rounded-xl border-2 border-solar-gold bg-ivory shadow-gold-glow">
+      <canvas id="desktop-qr-canvas" class="block w-[210px] h-[210px]"></canvas>
+    </div>
+    <p id="desktop-qr-url" class="font-mono text-[11px] text-ivory/60 break-all"></p>
+  </div>
+</div>
+
+<!-- 3. Landscape Rotation Lock Overlay (mobile/tablet in landscape) -->
+<div
+  id="landscape-lock-overlay"
+  class="hidden fixed inset-0 z-50 bg-obsidian text-ivory flex flex-col items-center justify-center px-6 text-center select-none"
+>
+  <div class="max-w-xs rounded-2xl border border-solar-gold/50 bg-hull p-6 shadow-gold-glow space-y-3">
+    <div class="mx-auto w-10 h-14 rounded-lg border-2 border-solar-gold flex items-center justify-center animate-pulse">
+      <span class="w-1.5 h-1.5 rounded-full bg-solar-gold"></span>
+    </div>
+    <p class="font-mono text-[10px] tracking-[0.2em] uppercase text-solar-gold">
+      PORTRAIT ORIENTATION REQUIRED
+    </p>
+    <h2 class="font-display font-bold text-base text-champagne">
+      Rotate back to portrait
+    </h2>
+  </div>
+</div>
+
+<script src="/static/js/qr_code.js"></script>
+<script>
+  (() => {
+    const desktopBlocker = document.getElementById("desktop-qr-blocker");
+    const landscapeOverlay = document.getElementById("landscape-lock-overlay");
+    const inappBanner = document.getElementById("inapp-browser-banner");
+    const dismissBtn = document.getElementById("dismiss-inapp-banner");
+    const qrCanvas = document.getElementById("desktop-qr-canvas");
+    const qrUrlEl = document.getElementById("desktop-qr-url");
+    const recipientStage = document.getElementById("recipient-stage");
+
+    let qrRenderedFor = "";
+    let bannerDismissed = false;
+
+    function isInAppWebview() {
+      return /WhatsApp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent || "");
+    }
+
+    function evaluateViewportGuards() {
+      const isDesktopNonTouch = navigator.maxTouchPoints === 0 && window.innerWidth > 1024;
+      const isLandscape = !isDesktopNonTouch && window.innerWidth > window.innerHeight;
+
+      if (desktopBlocker) {
+        desktopBlocker.classList.toggle("hidden", !isDesktopNonTouch);
+      }
+      if (isDesktopNonTouch) {
+        const href = window.location.href;
+        if (qrCanvas && window.HumanWrappedQR && qrRenderedFor !== href) {
+          window.HumanWrappedQR.renderToCanvas(qrCanvas, href, { size: 210 });
+          qrRenderedFor = href;
+        }
+        if (qrUrlEl) qrUrlEl.textContent = href;
+      }
+
+      if (landscapeOverlay) {
+        landscapeOverlay.classList.toggle("hidden", !isLandscape);
+      }
+
+      if (recipientStage) {
+        recipientStage.classList.toggle("hidden", isDesktopNonTouch || isLandscape);
+      }
+
+      if (inappBanner) {
+        const showBanner = !isDesktopNonTouch && !isLandscape && !bannerDismissed && isInAppWebview();
+        inappBanner.classList.toggle("hidden", !showBanner);
+      }
+    }
+
+    dismissBtn?.addEventListener("click", () => {
+      bannerDismissed = true;
+      inappBanner?.classList.add("hidden");
+    });
+
+    window.addEventListener("resize", evaluateViewportGuards);
+    window.addEventListener("orientationchange", evaluateViewportGuards);
+    evaluateViewportGuards();
+  })();
+</script>

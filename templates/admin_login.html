@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Admin Login // Human Wrapped 2026{% endblock %}
+
+{% block body %}
+<main class="min-h-[100dvh] bg-obsidian text-ivory flex items-center justify-center px-4 py-10">
+  <div class="w-full max-w-md rounded-2xl border border-solar-gold/45 bg-hull p-7 shadow-gold-glow">
+    <div class="flex items-center justify-between gap-2 pb-4 border-b border-solar-gold/20">
+      <div>
+        <p class="font-mono text-[10px] tracking-[0.22em] uppercase text-solar-gold">
+          MISSION CONTROL // ADMIN ACCESS
+        </p>
+        <h1 class="mt-1 font-display font-extrabold text-xl tracking-tight text-champagne">
+          HUMAN WRAPPED 2026
+        </h1>
+      </div>
+      <span class="px-2.5 py-1 rounded-full border border-solar-gold/40 bg-obsidian font-mono text-[10px] tracking-[0.14em] text-solar-gold">
+        OTP GATE
+      </span>
+    </div>
+
+    {% if not admin_configured %}
+    <div class="mt-5 rounded-lg border border-astrophage/60 bg-astrophage/15 p-3.5 text-xs text-ivory/90 font-mono">
+      Configure <span class="text-champagne">ADMIN_EMAIL</span>, <span class="text-champagne">SUPABASE_URL</span>, and <span class="text-champagne">SUPABASE_SERVICE_ROLE_KEY</span> in <span class="text-champagne">.env</span> before signing in.
+    </div>
+    {% endif %}
+
+    <form id="otp-request-form" class="mt-6 space-y-4">
+      <div>
+        <label for="admin-email" class="block font-mono text-[11px] tracking-[0.16em] uppercase text-solar-gold/90 mb-2">
+          Creator Email (ADMIN_EMAIL)
+        </label>
+        <input
+          id="admin-email"
+          type="email"
+          required
+          autocomplete="email"
+          placeholder="you@gmail.com"
+          class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 text-sm text-ivory placeholder-ivory/35 focus:border-solar-gold focus:outline-none"
+        />
+      </div>
+
+      <button
+        id="request-otp-btn"
+        type="submit"
+        class="w-full rounded-lg bg-solar-gold px-4 py-2.5 font-display font-bold text-xs tracking-[0.12em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        Send 6-Digit Login Code
+      </button>
+    </form>
+
+    <form id="otp-verify-form" class="hidden mt-6 pt-5 border-t border-solar-gold/20 space-y-4">
+      <div>
+        <label for="otp-code" class="block font-mono text-[11px] tracking-[0.16em] uppercase text-solar-gold/90 mb-2">
+          6-Digit Verification Code
+        </label>
+        <input
+          id="otp-code"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          required
+          placeholder="000000"
+          class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] text-center text-champagne placeholder-ivory/25 focus:border-solar-gold focus:outline-none"
+        />
+        <p class="mt-1.5 font-mono text-[10px] text-ivory/60">
+          Expires in 10 minutes • Max 5 attempts • Max 3 codes per 15 min
+        </p>
+      </div>
+
+      <button
+        id="verify-otp-btn"
+        type="submit"
+        class="w-full rounded-lg bg-solar-gold px-4 py-2.5 font-display font-bold text-xs tracking-[0.12em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50"
+      >
+        Verify & Enter Mission Control
+      </button>
+
+      <div class="flex items-center justify-between text-xs">
+        <button
+          id="resend-otp-btn"
+          type="button"
+          class="font-mono text-[11px] text-solar-gold hover:text-champagne underline underline-offset-4 disabled:opacity-40 disabled:no-underline"
+        >
+          Resend code
+        </button>
+        <span id="cooldown-readout" class="font-mono text-[11px] text-ivory/60"></span>
+      </div>
+    </form>
+
+    <p id="login-status" class="mt-4 hidden rounded-lg border px-3.5 py-2.5 font-mono text-xs"></p>
+  </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const reqForm = document.getElementById("otp-request-form");
+    const verifyForm = document.getElementById("otp-verify-form");
+    const emailInput = document.getElementById("admin-email");
+    const codeInput = document.getElementById("otp-code");
+    const reqBtn = document.getElementById("request-otp-btn");
+    const verifyBtn = document.getElementById("verify-otp-btn");
+    const resendBtn = document.getElementById("resend-otp-btn");
+    const cooldownEl = document.getElementById("cooldown-readout");
+    const statusEl = document.getElementById("login-status");
+    let cooldownTimer = null;
+
+    function setStatus(message, isError = false) {
+      statusEl.textContent = message;
+      statusEl.classList.remove(
+        "hidden",
+        "border-astrophage/70",
+        "bg-astrophage/15",
+        "text-ivory",
+        "border-tau-emerald/60",
+        "bg-tau-emerald/10",
+        "text-champagne"
+      );
+      if (isError) {
+        statusEl.classList.add("border-astrophage/70", "bg-astrophage/15", "text-ivory");
+      } else {
+        statusEl.classList.add("border-tau-emerald/60", "bg-tau-emerald/10", "text-champagne");
+      }
+    }
+
+    function startCooldown(seconds) {
+      if (cooldownTimer) clearInterval(cooldownTimer);
+      let left = seconds;
+      resendBtn.disabled = true;
+      reqBtn.disabled = true;
+      const tick = () => {
+        if (left <= 0) {
+          clearInterval(cooldownTimer);
+          resendBtn.disabled = false;
+          reqBtn.disabled = false;
+          cooldownEl.textContent = "";
+          return;
+        }
+        cooldownEl.textContent = `Resend available in ${left}s`;
+        left -= 1;
+      };
+      tick();
+      cooldownTimer = setInterval(tick, 1000);
+    }
+
+    async function safeJson(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        return { detail: text || `HTTP ${res.status}` };
+      }
+    }
+
+    async function sendOtp() {
+      const email = emailInput.value.trim();
+      if (!email) return;
+      reqBtn.disabled = true;
+      resendBtn.disabled = true;
+      setStatus("Sending 6-digit OTP via Gmail SMTP...", false);
+      try {
+        const res = await fetch("/api/admin/otp/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const data = await safeJson(res);
+        if (!res.ok) {
+          reqBtn.disabled = false;
+          resendBtn.disabled = false;
+          setStatus(data.detail || `Failed to send OTP (HTTP ${res.status}).`, true);
+          return;
+        }
+        verifyForm.classList.remove("hidden");
+        codeInput.focus();
+        setStatus("6-digit verification code sent. Check your inbox.", false);
+        startCooldown(data.cooldown_seconds || 30);
+      } catch (err) {
+        reqBtn.disabled = false;
+        resendBtn.disabled = false;
+        setStatus(err?.message || "Network error while sending OTP.", true);
+      }
+    }
+
+    reqForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendOtp();
+    });
+
+    resendBtn.addEventListener("click", () => {
+      sendOtp();
+    });
+
+    verifyForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = emailInput.value.trim();
+      const code = codeInput.value.trim();
+      verifyBtn.disabled = true;
+      setStatus("Verifying code...", false);
+      try {
+        const res = await fetch("/api/admin/otp/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, code }),
+        });
+        const data = await safeJson(res);
+        if (!res.ok) {
+          verifyBtn.disabled = false;
+          setStatus(data.detail || `Verification failed (HTTP ${res.status}).`, true);
+          return;
+        }
+        window.location.href = data.redirect || "/admin";
+      } catch (err) {
+        verifyBtn.disabled = false;
+        setStatus(err?.message || "Network error while verifying code.", true);
+      }
+    });
+  })();
+</script>
+{% endblock %}
