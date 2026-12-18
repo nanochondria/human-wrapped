@@ -1,6 +1,31 @@
-.venv/
-__pycache__/
-*.pyc
+# Secrets & environment files
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.secret
+secrets/
+*credentials*.json
+*service-account*.json
+
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Downloaded binaries, logs & deployment cache
 bin/
+*.exe
+*.log
+.vercel/
+
+# OS & editor files
 .DS_Store
+Thumbs.db

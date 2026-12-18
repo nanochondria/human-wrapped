@@ -145,3 +145,8 @@ Chronological log of all files, configurations, templates, backend modules, visu
   - Removed the `2027-01-15` hard cutoff limit from unlock timestamp validation and creation checks (and added `ALTER TABLE public.wrappeds DROP CONSTRAINT IF EXISTS wrappeds_unlock_local_dt_check;` in `schema.sql`).
   - Replaced the hardcoded `2027-01-01T00:00` default with `local now + 5 minutes` in `openNewBuilder()` and added a **`+5m`** quick-set button next to the unlock datetime picker for fast countdown/OTP testing.
 - **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS (`720ms`).
+
+---
+
+## [Phase 10] Secrets & Sensitive Files `.gitignore` Hardening
+- **Updated `.gitignore`:** Added rules for `.env`, `.env.*` (preserving `.env.example`), key/certificate formats (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.crt`, `*.secret`), `secrets/`, `*credentials*.json`, `*service-account*.json`, `.venv/`, `__pycache__/`, `*.py[cod]`, `bin/`, `*.exe`, `*.log`, `.vercel/`, and OS files.
