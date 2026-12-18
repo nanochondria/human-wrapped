@@ -273,3 +273,11 @@ Chronological log of all files, configurations, templates, backend modules, visu
   - Replaced environment-specific bucket names, sample URLs, emails, and local `file:///` paths with `<placeholders>` (`<your-supabase-bucket>`, `<your-supabase-url>`, `<your-service-role-key>`, `<your-gmail-address>`, `<your-google-app-password>`, `<your-admin-email>`, `<your-sender-name>`, `<your-64-char-session-secret>`, `<your-cron-secret>`, `<your-public-base-url>`, `<your-vercel-app-url>`) and relative GitHub links (`schema.sql`, `supabase_cors.json`, `.gitignore`, `.python-version`).
   - Added an **Optimization & Architecture Highlights** section documenting the recursive BFS bucket wipe (`storage.py`), pooled `smtp_batch_session()` connection reuse (`emailer.py`), shared `UIHelpers` & `initStoryDeck()` frontend modules (`static/js/ui_helpers.js`, `static/js/story_viewer.js`), and consolidated `_require_live_wrapped()` / `_require_valid_email()` route guards (`main.py`).
   - Verified with `Select-String` that zero sensitive bucket/project/email/local-path literals remain in `README.md`.
+
+---
+
+## [Phase 24] `.gitignore` Cleanup & Untracking Internal/Misc Files
+- **Updated `.gitignore`:**
+  - Changed `.vscode/*` + `!.vscode/settings.json` to `.vscode/` (plus `*.swp`, `*.swo`, `*~`).
+  - Added `PRD.md`, `AGENTS.md`, `CROPPER.md`, `TEMPLATES.md`, and `change.md` to `.gitignore`.
+- **Untracked from Git index (`git rm --cached`):** Removed `.vscode/settings.json`, `PRD.md`, `AGENTS.md`, `CROPPER.md`, `TEMPLATES.md`, and `change.md` from version control while keeping them on disk locally.

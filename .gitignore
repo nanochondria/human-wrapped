@@ -37,5 +37,13 @@ supabase/.temp/
 # OS & editor files
 .DS_Store
 Thumbs.db
-.vscode/*
-!.vscode/settings.json
+.vscode/
+*.swp
+*.swo
+*~
+
+# Internal specs, agent rules, changelogs & misc
+PRD.md
+AGENTS.md
+CROPPER.md
+TEMPLATES.md
