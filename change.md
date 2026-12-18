@@ -303,3 +303,23 @@ Chronological log of all files, configurations, templates, backend modules, visu
   - Server enforces `recipient_local_now >= unlock_local_dt - timedelta(minutes=5)` via `_enforce_recipient_otp_window()` on `/api/w/{slug}/otp/request` and `/verify`.
   - Armed state shows `"Armed — OTP will be dispatched within 5 minutes of unlock."` with option to enter an already-dispatched 6-digit code.
 - **Recompiled `static/css/output.css`** via `bin/tailwindcss.exe` (`Done in 951ms`) and verified end-to-end mocked `TestClient` suite.
+
+---
+
+## [Phase 27] Simplified Global Unlock Flow & Sub-Second OTP Verify
+- **Updated `schema.sql` & `db.py`:** Added `otp_challenges_scope_email_created_idx` and `verify_and_consume_otp()` PostgreSQL RPC (1-round-trip OTP verification), `save_pre_countdown_email()`, `claim_single_pending_dispatch()`, `claim_and_unlock_wrapped()`, and `make_pre_registered_otp_hash()`.
+- **Updated `emailer.py` & `main.py`:**
+  - Added `send_pre_registered_unlock_email()` (6-digit OTP + 1-click `?unlock_token=` link at `00:00`), `POST /api/w/{slug}/register`, and `POST /api/w/{slug}/dispatch-ready`.
+  - Kept post-countdown `/otp/request` strictly OTP-only (no link).
+  - Moved `send_unlock_alert` and `dispatch-ready` email sending to FastAPI `BackgroundTasks` and cut `SMTP_SSL` timeout to `8s` to eliminate `15–20s` verify latency.
+- **Updated `templates/teaser.html`, `static/js/recipient_gate.js` & recompiled `static/css/output.css` (`Done in 377ms`).**
+- **Verified:** Mocked `TestClient` suite passed (`ALL_VERIFICATION_CHECKS_PASSED`).
+
+---
+
+## [Phase 28] Reliable Ambient Audio Startup & Autoplay Fallback Fix
+- **Updated `static/js/ambient_audio.js`:**
+  - Replaced `touchstart`/`pointerdown` with valid iOS/Android user-activation gestures (`click`, `touchend`, `pointerup`, `keydown`), plus `canplay` and `pageshow` retries so buffered MP3 playback starts reliably without switching tabs or refreshing.
+  - Tracked `NotAllowedError` browser autoplay blocks accurately: shows `🔇` and a non-blocking `♪ Tap for sound` pill (`#hw-sound-prompt`, ignored by PNG export & swipe handlers) until playback starts (`playing` event), and fixed first-click on `[data-audio-toggle]` to unmute/play instead of inverting into mute.
+  - Applied saved `currentTime` cleanly before playback (`applySavedTimeIfReady`) so seeking on `loadedmetadata` doesn't stall cold audio loads.
+- **Recompiled `static/css/output.css`** (`Done in 383ms`).

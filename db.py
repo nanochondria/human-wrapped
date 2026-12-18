@@ -158,18 +158,39 @@ def create_otp_challenge(scope: str, email: str) -> tuple[str, int]:
 def verify_otp_challenge(scope: str, email: str, code: str) -> str:
     """
     Verify a 6-digit OTP code for (scope, email_hash).
-    Enforces 10-minute expiry and max 5 failed attempts.
-    Returns email_hash on success; raises OTPError otherwise.
+    Uses single-round-trip RPC when available, with automatic query fallback.
     """
     client = require_supabase()
     email_hash = sha256_hex(email)
     cleaned_code = code.strip()
     if len(cleaned_code) != 6 or not cleaned_code.isdigit():
         raise OTPError("Enter the 6-digit numeric verification code.", status_code=400)
+    code_hash = sha256_hex(cleaned_code)
+
+    try:
+        rpc_resp = client.rpc(
+            "verify_and_consume_otp",
+            {
+                "p_scope": scope,
+                "p_email_hash": email_hash,
+                "p_code_hash": code_hash,
+                "p_max_attempts": OTP_MAX_ATTEMPTS,
+            },
+        ).execute()
+        rpc_rows = rpc_resp.data or []
+        if rpc_rows:
+            row = rpc_rows[0]
+            if row.get("ok"):
+                return email_hash
+            raise OTPError(str(row.get("message") or "Verification failed."), status_code=int(row.get("status_code") or 400))
+    except OTPError:
+        raise
+    except Exception:
+        pass
 
     resp = (
         client.table("otp_challenges")
-        .select("*")
+        .select("id, code_hash, attempts, expires_at")
         .eq("scope", scope)
         .eq("email_hash", email_hash)
         .order("created_at", desc=True)
@@ -182,15 +203,14 @@ def verify_otp_challenge(scope: str, email: str, code: str) -> str:
 
     challenge = rows[0]
     now_utc = datetime.now(timezone.utc)
-    expires_at = _parse_iso_utc(challenge["expires_at"])
-    if now_utc > expires_at:
+    if now_utc > _parse_iso_utc(challenge["expires_at"]):
         raise OTPError("Verification code expired. Request a new code.", status_code=400)
 
     attempts = int(challenge.get("attempts") or 0)
     if attempts >= OTP_MAX_ATTEMPTS:
         raise OTPError("Maximum failed attempts (5) reached. Request a new code.", status_code=429)
 
-    if sha256_hex(cleaned_code) != challenge["code_hash"]:
+    if code_hash != challenge["code_hash"]:
         next_attempts = attempts + 1
         client.table("otp_challenges").update({"attempts": next_attempts}).eq("id", challenge["id"]).execute()
         remaining = max(0, OTP_MAX_ATTEMPTS - next_attempts)
@@ -198,7 +218,6 @@ def verify_otp_challenge(scope: str, email: str, code: str) -> str:
             raise OTPError("Invalid code. Maximum attempts reached; request a new code.", status_code=429)
         raise OTPError(f"Invalid verification code ({remaining} attempt(s) left).", status_code=400)
 
-    # Mark challenge consumed immediately while preserving created_at for 15-min rate limiting
     client.table("otp_challenges").update({"expires_at": now_utc.isoformat()}).eq("id", challenge["id"]).execute()
     return email_hash
 
@@ -279,107 +298,87 @@ def delete_wrapped(wrapped_id: str) -> None:
     client.table("wrappeds").delete().eq("id", wrapped_id).execute()
 
 
-def pre_register_or_unlock_wrapped(
-    wrapped_id: str,
-    email: str,
-    email_hash: str,
-    unlock_utc_at: datetime,
-) -> tuple[dict[str, Any], bool, bool]:
-    """
-    Bind claimed_email_hash and either pre-register (status='locked', pending_email_enc)
-    if now(UTC) < unlock_utc_at, or unlock immediately if past unlock time.
-    Returns (wrapped_row, unlocked_now, first_unlock).
-    """
+def save_pre_countdown_email(wrapped_id: str, email: str, unlock_utc_at: datetime) -> dict[str, Any]:
+    """Store encrypted reminder email & target UTC time while keeping claimed_email_hash unbound."""
     client = require_supabase()
-    now_utc = datetime.now(timezone.utc)
-    now_iso = now_utc.isoformat()
-    unlock_iso = unlock_utc_at.astimezone(timezone.utc).isoformat()
-    unlock_ready = INSTANT_UNLOCK_TESTING or (now_utc >= unlock_utc_at)
-
-    if unlock_ready:
-        claim_resp = (
-            client.table("wrappeds")
-            .update(
-                {
-                    "claimed_email_hash": email_hash,
-                    "status": "unlocked",
-                    "unlocked_at": now_iso,
-                    "unlock_utc_at": unlock_iso,
-                    "pending_email_enc": None,
-                    "pending_otp_hash": None,
-                    "pending_otp_expires_at": None,
-                    "unlock_email_sent_at": now_iso,
-                }
-            )
-            .eq("id", wrapped_id)
-            .is_("claimed_email_hash", "null")
-            .execute()
-        )
-        if claim_resp.data:
-            return claim_resp.data[0], True, True
-
-        existing = get_wrapped_by_id(wrapped_id)
-        if existing is None:
-            raise OTPError("Wrapped not found.", status_code=404)
-        if existing.get("claimed_email_hash") != email_hash:
-            raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
-
-        first_unlock = existing.get("unlocked_at") is None
-        if existing.get("status") != "unlocked" or first_unlock or existing.get("pending_email_enc") or existing.get("pending_otp_hash"):
-            upd_fields: dict[str, Any] = {
-                "status": "unlocked",
-                "pending_email_enc": None,
-                "pending_otp_hash": None,
-                "pending_otp_expires_at": None,
-                "unlock_utc_at": unlock_iso,
-            }
-            if first_unlock:
-                upd_fields["unlocked_at"] = now_iso
-            if existing.get("unlock_email_sent_at") is None:
-                upd_fields["unlock_email_sent_at"] = now_iso
-            upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
-            if upd.data:
-                existing = upd.data[0]
-        return existing, True, first_unlock
-
-    # Early pre-registration inside 5-minute window before unlock_utc_at: keep status='locked' and store encrypted email
-    enc_email = encrypt_email(email)
-    pre_resp = (
+    resp = (
         client.table("wrappeds")
         .update(
             {
-                "claimed_email_hash": email_hash,
-                "pending_email_enc": enc_email,
-                "unlock_utc_at": unlock_iso,
+                "pending_email_enc": encrypt_email(email),
+                "unlock_utc_at": unlock_utc_at.astimezone(timezone.utc).isoformat(),
+                "unlock_email_sent_at": None,
                 "pending_otp_hash": None,
                 "pending_otp_expires_at": None,
-                "unlock_email_sent_at": None,
             }
         )
         .eq("id", wrapped_id)
-        .is_("claimed_email_hash", "null")
         .execute()
     )
-    if pre_resp.data:
-        return pre_resp.data[0], False, False
-
-    existing = get_wrapped_by_id(wrapped_id)
-    if existing is None:
+    rows = resp.data or []
+    if not rows:
         raise OTPError("Wrapped not found.", status_code=404)
-    if existing.get("claimed_email_hash") != email_hash:
-        raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
-    if existing.get("status") == "unlocked":
-        return existing, True, False
+    return rows[0]
 
-    upd_fields = {"unlock_utc_at": unlock_iso}
-    if existing.get("unlock_email_sent_at") is None:
-        upd_fields["pending_email_enc"] = enc_email
-    upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
-    return (upd.data[0] if upd.data else existing), False, False
+
+def claim_and_unlock_wrapped(
+    wrapped: dict[str, Any],
+    email_hash: str,
+    unlock_utc_at: datetime | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """
+    Fast single-write claim/unlock using the already-loaded wrapped row.
+    Returns (updated_wrapped, first_unlock).
+    """
+    claimed = wrapped.get("claimed_email_hash")
+    if claimed and claimed != email_hash:
+        raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
+
+    if (
+        claimed == email_hash
+        and wrapped.get("status") == "unlocked"
+        and not wrapped.get("pending_email_enc")
+        and not wrapped.get("pending_otp_hash")
+    ):
+        return wrapped, False
+
+    client = require_supabase()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    first_unlock = wrapped.get("unlocked_at") is None
+    upd_fields: dict[str, Any] = {
+        "claimed_email_hash": email_hash,
+        "status": "unlocked",
+        "pending_email_enc": None,
+        "pending_otp_hash": None,
+        "pending_otp_expires_at": None,
+    }
+    if first_unlock:
+        upd_fields["unlocked_at"] = now_iso
+    if unlock_utc_at is not None and not wrapped.get("unlock_utc_at"):
+        upd_fields["unlock_utc_at"] = unlock_utc_at.astimezone(timezone.utc).isoformat()
+
+    query = client.table("wrappeds").update(upd_fields).eq("id", wrapped["id"])
+    if claimed is None:
+        resp = query.is_("claimed_email_hash", "null").execute()
+        if resp.data:
+            return resp.data[0], True
+        latest = get_wrapped_by_id(wrapped["id"])
+        if latest is None:
+            raise OTPError("Wrapped not found.", status_code=404)
+        if latest.get("claimed_email_hash") != email_hash:
+            raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
+        return latest, False
+
+    resp = query.execute()
+    return (resp.data[0] if resp.data else wrapped), first_unlock
+
+
+def make_pre_registered_otp_hash(email_hash: str, code: str) -> str:
+    return sha256_hex(f"{email_hash}:{code.strip()}")
 
 
 def verify_recipient_code(wrapped: dict[str, Any], email: str, code: str) -> str:
-    """Verify either a cron-dispatched pending OTP on wrappeds or an otp_challenges code."""
+    """Verify either a pre-registered 00:00 OTP on wrappeds or an otp_challenges code."""
     cleaned_code = code.strip()
     if len(cleaned_code) != 6 or not cleaned_code.isdigit():
         raise OTPError("Enter the 6-digit numeric verification code.", status_code=400)
@@ -390,70 +389,41 @@ def verify_recipient_code(wrapped: dict[str, Any], email: str, code: str) -> str
     if (
         pending_hash
         and pending_exp
-        and wrapped.get("claimed_email_hash") == email_hash
-        and sha256_hex(cleaned_code) == pending_hash
+        and make_pre_registered_otp_hash(email_hash, cleaned_code) == pending_hash
         and datetime.now(timezone.utc) <= _parse_iso_utc(str(pending_exp))
     ):
-        require_supabase().table("wrappeds").update(
-            {"pending_otp_hash": None, "pending_otp_expires_at": None}
-        ).eq("id", wrapped["id"]).execute()
         return email_hash
 
     return verify_otp_challenge(scope=f"wrapped:{wrapped['slug']}", email=email, code=cleaned_code)
 
 
-def finalize_unlocked_wrapped(wrapped_id: str, email_hash: str) -> tuple[dict[str, Any], bool]:
-    """Transition a claimed Wrapped to unlocked (firing first_unlock=True only if unlocked_at was NULL)."""
-    client = require_supabase()
-    existing = get_wrapped_by_id(wrapped_id)
-    if existing is None:
-        raise OTPError("Wrapped not found.", status_code=404)
-    if existing.get("claimed_email_hash") != email_hash:
-        raise OTPError("Invalid recipient for this Wrapped.", status_code=403)
-
-    first_unlock = existing.get("unlocked_at") is None
-    if (
-        existing.get("status") != "unlocked"
-        or first_unlock
-        or existing.get("pending_email_enc")
-        or existing.get("pending_otp_hash")
-    ):
-        upd_fields: dict[str, Any] = {
-            "status": "unlocked",
-            "pending_email_enc": None,
-            "pending_otp_hash": None,
-            "pending_otp_expires_at": None,
-        }
-        if first_unlock:
-            upd_fields["unlocked_at"] = datetime.now(timezone.utc).isoformat()
-        upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
-        if upd.data:
-            existing = upd.data[0]
-    return existing, first_unlock
-
-
-def claim_due_pending_unlock_dispatches(window_minutes: int = 5) -> list[dict[str, Any]]:
-    """Atomically stamp unlock_email_sent_at=now() on due rows so duplicate cron pings never double-send."""
+def claim_due_pending_unlock_dispatches(
+    wrapped_id: str | None = None,
+    skew_seconds: int = 0,
+) -> list[dict[str, Any]]:
+    """Atomically claim rows whose unlock_utc_at <= now(UTC) (+ optional clock-skew grace)."""
     client = require_supabase()
     now_utc = datetime.now(timezone.utc)
-    cutoff_iso = (now_utc + timedelta(minutes=window_minutes)).isoformat()
-    resp = (
+    cutoff_iso = (now_utc + timedelta(seconds=skew_seconds)).isoformat()
+    query = (
         client.table("wrappeds")
         .update({"unlock_email_sent_at": now_utc.isoformat()})
         .not_.is_("pending_email_enc", "null")
         .is_("unlock_email_sent_at", "null")
         .lte("unlock_utc_at", cutoff_iso)
-        .execute()
     )
+    if wrapped_id is not None:
+        query = query.eq("id", wrapped_id)
+    resp = query.execute()
     return resp.data or []
 
 
-def finalize_cron_otp_dispatch(
+def finalize_pre_registered_dispatch(
     wrapped_id: str,
     otp_hash: str | None = None,
     otp_expires_at: datetime | None = None,
 ) -> None:
-    """Clear pending_email_enc immediately and persist hashed cron OTP with expiry."""
+    """Clear pending_email_enc immediately and persist hashed OTP tied to that email."""
     fields: dict[str, Any] = {"pending_email_enc": None}
     if otp_hash and otp_expires_at:
         fields["pending_otp_hash"] = otp_hash

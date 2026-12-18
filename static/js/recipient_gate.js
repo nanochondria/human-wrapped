@@ -4,9 +4,17 @@
   const { safeJson, setStatus: setElStatus, startCooldown: runCooldown } = window.UIHelpers;
 
   const countdownPanel = document.getElementById("countdown-panel");
-  const armedPanel = document.getElementById("armed-panel");
+  const prePanel = document.getElementById("pre-countdown-panel");
+  const registerBox = document.getElementById("register-box");
+  const registerForm = document.getElementById("register-email-form");
+  const registerEmailInput = document.getElementById("register-email");
+  const registerBtn = document.getElementById("register-submit-btn");
+  const registerConfirmedBox = document.getElementById("register-confirmed-box");
+  const registeredEmailDisplay = document.getElementById("registered-email-display");
+  const changeEmailBtn = document.getElementById("change-registered-email-btn");
+  const registerStatusEl = document.getElementById("register-status");
+
   const otpPanel = document.getElementById("otp-gate-panel");
-  const otpEarlyHint = document.getElementById("otp-early-hint");
   const daysEl = document.getElementById("cd-days");
   const hoursEl = document.getElementById("cd-hours");
   const minsEl = document.getElementById("cd-mins");
@@ -20,16 +28,14 @@
   const verifyBtn = document.getElementById("recipient-verify-btn");
   const resendBtn = document.getElementById("recipient-resend-btn");
   const haveCodeBtn = document.getElementById("recipient-have-code-btn");
-  const armedEnterCodeBtn = document.getElementById("armed-enter-code-btn");
   const cooldownEl = document.getElementById("recipient-cooldown");
   const statusEl = document.getElementById("recipient-gate-status");
 
-  const FIVE_MIN_MS = 5 * 60 * 1000;
+  const storageKey = `hw_pre_email_${gate.slug}`;
   let unlockedUI = false;
-  let otpShown = false;
-  let manualOtpOverride = false;
   let cooldownTimer = null;
 
+  const setRegisterStatus = (msg, err = false) => setElStatus(registerStatusEl, msg, err);
   const setStatus = (msg, err = false) => setElStatus(statusEl, msg, err);
 
   function parseLocalTarget(isoStr) {
@@ -40,26 +46,70 @@
   }
 
   function getUtcOffsetMinutes() {
-    // Convention: -getTimezoneOffset() -> IST +330, EST -300, AEDT +660
     return -new Date().getTimezoneOffset();
   }
 
-  function showOtpGate(hideCountdown) {
-    if (hideCountdown) {
-      unlockedUI = true;
-      countdownPanel?.classList.add("hidden");
-      armedPanel?.classList.add("hidden");
-    }
-    if (!otpShown) {
-      otpShown = true;
-      otpPanel?.classList.remove("hidden");
-    }
-    if (otpEarlyHint) {
-      otpEarlyHint.textContent = hideCountdown ? "UNLOCK WINDOW OPEN" : "5-MINUTE WINDOW OPEN — ARM YOUR EMAIL";
+  function getSavedEmail() {
+    try {
+      return sessionStorage.getItem(storageKey) || "";
+    } catch {
+      return "";
     }
   }
 
-  const unlockTargetMs = (gate.unlock_utc_at ? new Date(gate.unlock_utc_at) : parseLocalTarget(gate.unlock_local_dt)).getTime();
+  function setSavedEmail(email) {
+    try {
+      if (email) sessionStorage.setItem(storageKey, email);
+      else sessionStorage.removeItem(storageKey);
+    } catch {}
+  }
+
+  function showRegisteredState(email) {
+    if (registeredEmailDisplay) registeredEmailDisplay.textContent = email;
+    registerBox?.classList.add("hidden");
+    registerConfirmedBox?.classList.remove("hidden");
+    registerStatusEl?.classList.add("hidden");
+  }
+
+  function showRegisterForm() {
+    registerConfirmedBox?.classList.add("hidden");
+    registerBox?.classList.remove("hidden");
+    registerEmailInput?.focus();
+  }
+
+  async function triggerPreRegisteredDispatch() {
+    try {
+      const res = await fetch(`/api/w/${encodeURIComponent(gate.slug)}/dispatch-ready`, {
+        method: "POST",
+      });
+      const data = await safeJson(res);
+      if (data.dispatched) {
+        setStatus("6-digit code & direct link sent to your email. Enter the code below.", false);
+      } else {
+        setStatus("Enter your 6-digit unlock code below, or tap Resend code if you need a fresh one.", false);
+      }
+    } catch {
+      setStatus("Enter your 6-digit unlock code below, or tap Resend code.", false);
+    }
+  }
+
+  function openOtpGate(autoDispatchIfRegistered = true) {
+    if (unlockedUI) return;
+    unlockedUI = true;
+    countdownPanel?.classList.add("hidden");
+    prePanel?.classList.add("hidden");
+    otpPanel?.classList.remove("hidden");
+
+    const saved = getSavedEmail();
+    if (saved) {
+      if (emailInput && !emailInput.value) emailInput.value = saved;
+      verifyForm?.classList.remove("hidden");
+      codeInput?.focus();
+      if (autoDispatchIfRegistered) triggerPreRegisteredDispatch();
+    }
+  }
+
+  const unlockTargetMs = parseLocalTarget(gate.unlock_local_dt).getTime();
 
   function renderCountdown(remainingMs) {
     const totalSec = Math.max(0, Math.floor(remainingMs / 1000));
@@ -77,30 +127,16 @@
   function updateCountdown() {
     if (unlockedUI) return;
     const remainingMs = unlockTargetMs - Date.now();
-    const unlockReached = Boolean(gate.instant_unlock) || Date.now() >= unlockTargetMs || remainingMs <= 0;
-
-    if (gate.is_armed && !manualOtpOverride) {
-      if (unlockReached) {
-        unlockedUI = true;
-        window.location.reload();
-        return;
-      }
-      renderCountdown(remainingMs);
+    if (gate.instant_unlock || remainingMs <= 0) {
+      openOtpGate(true);
       return;
-    }
-
-    if (unlockReached) {
-      showOtpGate(true);
-      return;
-    }
-
-    if (remainingMs <= FIVE_MIN_MS) {
-      showOtpGate(false);
-    } else if (!manualOtpOverride) {
-      otpShown = false;
-      otpPanel?.classList.add("hidden");
     }
     renderCountdown(remainingMs);
+  }
+
+  const existingSaved = getSavedEmail();
+  if (existingSaved && gate.has_pre_registered) {
+    showRegisteredState(existingSaved);
   }
 
   updateCountdown();
@@ -108,6 +144,52 @@
     updateCountdown();
     if (unlockedUI) clearInterval(countdownInterval);
   }, 500);
+
+  registerForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = (registerEmailInput?.value || "").trim();
+    if (!email) return;
+
+    if (registerBtn) registerBtn.disabled = true;
+    setRegisterStatus("Saving your email for 00:00 unlock...", false);
+
+    try {
+      const res = await fetch(`/api/w/${encodeURIComponent(gate.slug)}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          utc_offset_minutes: getUtcOffsetMinutes(),
+        }),
+      });
+      const data = await safeJson(res);
+      if (!res.ok) {
+        if (registerBtn) registerBtn.disabled = false;
+        setRegisterStatus(data.detail || `Registration failed (HTTP ${res.status}).`, true);
+        return;
+      }
+
+      setSavedEmail(email);
+      if (registerBtn) registerBtn.disabled = false;
+
+      if (data.already_open) {
+        if (emailInput) emailInput.value = email;
+        openOtpGate(false);
+        requestRecipientOtp();
+        return;
+      }
+      showRegisteredState(email);
+    } catch (err) {
+      if (registerBtn) registerBtn.disabled = false;
+      setRegisterStatus(err?.message || "Network error while saving your email.", true);
+    }
+  });
+
+  changeEmailBtn?.addEventListener("click", () => {
+    if (registerEmailInput) registerEmailInput.value = getSavedEmail();
+    setSavedEmail("");
+    showRegisterForm();
+  });
 
   function startCooldown(seconds) {
     if (cooldownTimer) clearInterval(cooldownTimer);
@@ -163,21 +245,13 @@
     (emailInput?.value ? codeInput : emailInput)?.focus();
   });
 
-  armedEnterCodeBtn?.addEventListener("click", () => {
-    manualOtpOverride = true;
-    armedPanel?.classList.add("hidden");
-    otpPanel?.classList.remove("hidden");
-    verifyForm?.classList.remove("hidden");
-    emailInput?.focus();
-  });
-
   verifyForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (emailInput && !emailInput.reportValidity()) return;
     const email = (emailInput?.value || "").trim();
     const code = (codeInput?.value || "").trim();
     if (verifyBtn) verifyBtn.disabled = true;
-    setStatus("Verifying unlock code...", false);
+    setStatus("Verifying code...", false);
 
     try {
       const res = await fetch(`/api/w/${encodeURIComponent(gate.slug)}/otp/verify`, {
@@ -195,6 +269,7 @@
         setStatus(data.detail || `Verification failed (HTTP ${res.status}).`, true);
         return;
       }
+      setSavedEmail("");
       window.location.href = data.redirect || `/w/${encodeURIComponent(gate.slug)}`;
     } catch (err) {
       if (verifyBtn) verifyBtn.disabled = false;

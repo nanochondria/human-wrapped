@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -22,14 +22,14 @@ from db import (
     MUSIC_TRACKS,
     OTP_EXPIRY_MINUTES,
     OTPError,
+    claim_and_unlock_wrapped,
     claim_due_pending_unlock_dispatches,
     create_otp_challenge,
     create_reply_letter,
     create_wrapped,
     decrypt_email,
     delete_wrapped,
-    finalize_cron_otp_dispatch,
-    finalize_unlocked_wrapped,
+    finalize_pre_registered_dispatch,
     generate_unique_slug,
     get_demo_wrapped,
     get_reply_by_wrapped_id,
@@ -40,8 +40,9 @@ from db import (
     is_recipient_label_taken,
     is_supabase_configured,
     list_wrappeds_with_replies,
+    make_pre_registered_otp_hash,
     parse_iso_utc,
-    pre_register_or_unlock_wrapped,
+    save_pre_countdown_email,
     sha256_hex,
     update_wrapped,
     verify_otp_challenge,
@@ -50,11 +51,12 @@ from db import (
 )
 from emailer import (
     send_otp_email,
+    send_pre_registered_unlock_email,
     send_reply_alert,
     send_unlock_alert,
     smtp_batch_session,
 )
-_DEFAULT_SEND_OTP_EMAIL = send_otp_email
+_DEFAULT_SEND_PRE_REGISTERED = send_pre_registered_unlock_email
 from storage import create_signed_upload_url, wipe_all_storage_objects
 
 logger = logging.getLogger("human_wrapped")
@@ -74,10 +76,11 @@ async def _app_lifespan(_app: FastAPI):
     task = None
     if not os.getenv("VERCEL") and os.getenv("DISABLE_LOCAL_DISPATCHER") != "1" and is_supabase_configured():
         async def _local_unlock_loop():
+            base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/") or "http://127.0.0.1:8000"
             while True:
                 await asyncio.sleep(15)
                 try:
-                    await asyncio.to_thread(_dispatch_due_unlocks)
+                    await asyncio.to_thread(_dispatch_due_unlocks, base_url)
                 except Exception as exc:
                     logger.warning("Local unlock dispatcher tick failed: %s", exc)
 
@@ -634,20 +637,40 @@ class RecipientOTPVerifyBody(BaseModel):
     utc_offset_minutes: int
 
 
-def _enforce_recipient_otp_window(unlock_local_dt: str, utc_offset_minutes: int) -> datetime:
+def _compute_unlock_utc(unlock_local_dt: str, utc_offset_minutes: int) -> datetime:
     if not (-720 <= utc_offset_minutes <= 840):
         raise HTTPException(
             status_code=400,
             detail="Invalid timezone offset (must be between UTC-12 and UTC+14).",
         )
     target_local = datetime.fromisoformat(unlock_local_dt)
-    recipient_local_now = (datetime.now(timezone.utc) + timedelta(minutes=utc_offset_minutes)).replace(tzinfo=None)
-    if not INSTANT_UNLOCK_TESTING and recipient_local_now < (target_local - timedelta(minutes=5)):
-        raise HTTPException(
-            status_code=403,
-            detail="Verification opens 5 minutes before your local unlock time.",
-        )
     return (target_local - timedelta(minutes=utc_offset_minutes)).replace(tzinfo=timezone.utc)
+
+
+def _get_public_base_url(request: Request) -> str:
+    configured = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    scheme = "https" if _is_https_request(request) else request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{scheme}://{host}".rstrip("/")
+
+
+def _make_unlock_token(slug: str, email_hash: str) -> str:
+    return _get_serializer().dumps({"purpose": "magic_unlock", "slug": slug, "email_hash": email_hash})
+
+
+def _verify_unlock_token(token: str, slug: str) -> str | None:
+    if not token:
+        return None
+    try:
+        payload = _get_serializer().loads(token, max_age=30 * 24 * 60 * 60)
+    except (BadSignature, SignatureExpired):
+        return None
+    if not isinstance(payload, dict) or payload.get("purpose") != "magic_unlock" or payload.get("slug") != slug:
+        return None
+    email_hash = str(payload.get("email_hash") or "").strip()
+    return email_hash or None
 
 
 def _is_wrapped_time_reached(wrapped: dict[str, Any]) -> bool:
@@ -713,7 +736,12 @@ def _build_og_meta(request: Request, wrapped: dict[str, Any]) -> dict[str, str]:
 
 
 @app.get("/w/{slug}", response_class=HTMLResponse)
-async def recipient_wrapped_page(request: Request, slug: str) -> Any:
+async def recipient_wrapped_page(
+    request: Request,
+    slug: str,
+    background_tasks: BackgroundTasks,
+    unlock_token: str | None = Query(default=None),
+) -> Any:
     wrapped = get_wrapped_by_slug(slug)
     if wrapped is None or wrapped.get("status") == "draft":
         return templates.TemplateResponse(
@@ -724,15 +752,32 @@ async def recipient_wrapped_page(request: Request, slug: str) -> Any:
 
     verified_slugs = _get_verified_recipient_slugs(request)
     time_reached = _is_wrapped_time_reached(wrapped)
+
+    if unlock_token and time_reached:
+        token_email_hash = _verify_unlock_token(unlock_token, slug)
+        if token_email_hash:
+            try:
+                updated_wrapped, first_unlock = claim_and_unlock_wrapped(wrapped, token_email_hash)
+            except OTPError:
+                updated_wrapped, first_unlock = wrapped, False
+            if updated_wrapped.get("status") == "unlocked":
+                if first_unlock:
+                    background_tasks.add_task(_fire_unlock_alert_safe, updated_wrapped, slug)
+                if slug not in verified_slugs:
+                    verified_slugs.append(slug)
+                resp = RedirectResponse(url=f"/w/{slug}", status_code=302)
+                _set_recipient_cookie(resp, request, verified_slugs)
+                return resp
+
     og = _build_og_meta(request, wrapped)
     is_verified = slug in verified_slugs
 
     if is_verified and time_reached:
         if wrapped.get("status") != "unlocked" and wrapped.get("claimed_email_hash"):
             try:
-                wrapped, first_unlock = finalize_unlocked_wrapped(wrapped["id"], wrapped["claimed_email_hash"])
+                wrapped, first_unlock = claim_and_unlock_wrapped(wrapped, wrapped["claimed_email_hash"])
                 if first_unlock:
-                    _fire_unlock_alert_safe(wrapped, slug)
+                    background_tasks.add_task(_fire_unlock_alert_safe, wrapped, slug)
             except OTPError:
                 pass
         if wrapped.get("status") == "unlocked":
@@ -766,7 +811,7 @@ async def recipient_wrapped_page(request: Request, slug: str) -> Any:
         "unlock_utc_at": wrapped.get("unlock_utc_at"),
         "status": wrapped["status"],
         "is_claimed": bool(wrapped.get("claimed_email_hash")),
-        "is_armed": bool(is_verified and not time_reached),
+        "has_pre_registered": bool(wrapped.get("pending_email_enc") or wrapped.get("unlock_email_sent_at")),
         "instant_unlock": INSTANT_UNLOCK_TESTING,
     }
     return templates.TemplateResponse(
@@ -807,10 +852,88 @@ def _require_valid_email(email: str) -> str:
     return cleaned
 
 
+@app.post("/api/w/{slug}/register")
+async def api_recipient_pre_register(slug: str, body: RecipientOTPRequestBody) -> JSONResponse:
+    wrapped = _require_live_wrapped(slug)
+    unlock_utc_at = _compute_unlock_utc(wrapped["unlock_local_dt"], body.utc_offset_minutes)
+    submitted_email = _require_valid_email(body.email)
+
+    claimed_hash = wrapped.get("claimed_email_hash")
+    if claimed_hash and sha256_hex(submitted_email) != claimed_hash:
+        raise HTTPException(
+            status_code=403,
+            detail="This Wrapped is permanently locked to another email address.",
+        )
+
+    if INSTANT_UNLOCK_TESTING or datetime.now(timezone.utc) >= unlock_utc_at:
+        return JSONResponse({"ok": True, "already_open": True})
+
+    save_pre_countdown_email(wrapped["id"], submitted_email, unlock_utc_at)
+    return JSONResponse(
+        {
+            "ok": True,
+            "already_open": False,
+            "unlock_utc_at": unlock_utc_at.isoformat(),
+        }
+    )
+
+
+def _prepare_pre_registered_payload(row: dict[str, Any], base_url: str) -> tuple[str, str, str, str]:
+    try:
+        to_email = decrypt_email(row["pending_email_enc"])
+    except Exception:
+        finalize_pre_registered_dispatch(row["id"])
+        raise
+
+    email_hash = sha256_hex(to_email)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=OTP_EXPIRY_MINUTES)
+    finalize_pre_registered_dispatch(
+        row["id"],
+        otp_hash=make_pre_registered_otp_hash(email_hash, code),
+        otp_expires_at=expires_at,
+    )
+    magic_url = f"{base_url}/w/{row['slug']}?unlock_token={_make_unlock_token(row['slug'], email_hash)}"
+    return to_email, row["sender_name"], code, magic_url
+
+
+def _send_pre_registered_safe(to_email: str, sender_name: str, code: str, magic_url: str, slug: str) -> None:
+    try:
+        send_pre_registered_unlock_email(to_email, sender_name, code, magic_url)
+    except Exception as exc:
+        logger.warning("Failed to send pre-registered unlock email for slug=%s: %s", slug, exc)
+
+
+@app.post("/api/w/{slug}/dispatch-ready")
+async def api_recipient_dispatch_ready(
+    slug: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+) -> JSONResponse:
+    wrapped = _require_live_wrapped(slug)
+    rows = claim_due_pending_unlock_dispatches(wrapped_id=wrapped["id"], skew_seconds=10)
+    if not rows:
+        return JSONResponse({"ok": True, "dispatched": False})
+
+    try:
+        to_email, sender_name, code, magic_url = _prepare_pre_registered_payload(rows[0], _get_public_base_url(request))
+    except Exception as exc:
+        logger.warning("Failed to prepare dispatch-ready email for slug=%s: %s", slug, exc)
+        return JSONResponse({"ok": False, "dispatched": False})
+
+    background_tasks.add_task(_send_pre_registered_safe, to_email, sender_name, code, magic_url, slug)
+    return JSONResponse({"ok": True, "dispatched": True})
+
+
 @app.post("/api/w/{slug}/otp/request")
 async def api_recipient_otp_request(slug: str, body: RecipientOTPRequestBody) -> JSONResponse:
     wrapped = _require_live_wrapped(slug)
-    _enforce_recipient_otp_window(wrapped["unlock_local_dt"], body.utc_offset_minutes)
+    unlock_utc_at = _compute_unlock_utc(wrapped["unlock_local_dt"], body.utc_offset_minutes)
+    if not INSTANT_UNLOCK_TESTING and datetime.now(timezone.utc) < unlock_utc_at:
+        raise HTTPException(
+            status_code=403,
+            detail="Countdown is still active. Register your email above to receive your code & link at 00:00.",
+        )
     submitted_email = _require_valid_email(body.email)
 
     claimed_hash = wrapped.get("claimed_email_hash")
@@ -841,54 +964,38 @@ async def api_recipient_otp_request(slug: str, body: RecipientOTPRequestBody) ->
 async def api_recipient_otp_verify(
     slug: str,
     request: Request,
+    background_tasks: BackgroundTasks,
     body: RecipientOTPVerifyBody,
 ) -> JSONResponse:
     wrapped = _require_live_wrapped(slug)
-    unlock_utc_at = _enforce_recipient_otp_window(wrapped["unlock_local_dt"], body.utc_offset_minutes)
+    unlock_utc_at = _compute_unlock_utc(wrapped["unlock_local_dt"], body.utc_offset_minutes)
+    if not INSTANT_UNLOCK_TESTING and datetime.now(timezone.utc) < unlock_utc_at:
+        raise HTTPException(
+            status_code=403,
+            detail="Countdown has not reached zero yet.",
+        )
     submitted_email = _require_valid_email(body.email)
 
     try:
         email_hash = verify_recipient_code(wrapped, submitted_email, body.code)
-        updated_wrapped, unlocked_now, first_unlock = pre_register_or_unlock_wrapped(
-            wrapped["id"],
-            submitted_email,
-            email_hash,
-            unlock_utc_at,
-        )
+        updated_wrapped, first_unlock = claim_and_unlock_wrapped(wrapped, email_hash, unlock_utc_at)
     except OTPError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    if unlocked_now and first_unlock:
-        _fire_unlock_alert_safe(updated_wrapped, slug)
+    if first_unlock:
+        background_tasks.add_task(_fire_unlock_alert_safe, updated_wrapped, slug)
 
     verified_slugs = _get_verified_recipient_slugs(request)
     if slug not in verified_slugs:
         verified_slugs.append(slug)
 
-    resp = JSONResponse({"ok": True, "unlocked": unlocked_now, "armed": not unlocked_now, "redirect": f"/w/{slug}"})
+    resp = JSONResponse({"ok": True, "unlocked": True, "redirect": f"/w/{slug}"})
     _set_recipient_cookie(resp, request, verified_slugs)
     return resp
 
 
-def _dispatch_single_unlock_otp(row: dict[str, Any]) -> None:
-    try:
-        to_email = decrypt_email(row["pending_email_enc"])
-    except Exception:
-        finalize_cron_otp_dispatch(row["id"])
-        raise
-
-    code = f"{secrets.randbelow(1_000_000):06d}"
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=OTP_EXPIRY_MINUTES)
-    finalize_cron_otp_dispatch(row["id"], otp_hash=sha256_hex(code), otp_expires_at=expires_at)
-    send_otp_email(
-        to_email,
-        code,
-        heading=f"Human Wrapped 2026 — Verification Code for {row['sender_name']}'s Wrapped",
-    )
-
-
-def _dispatch_due_unlocks() -> tuple[int, int]:
-    rows = claim_due_pending_unlock_dispatches(window_minutes=5)
+def _dispatch_due_unlocks(base_url: str) -> tuple[int, int]:
+    rows = claim_due_pending_unlock_dispatches()
     if not rows:
         return 0, 0
 
@@ -896,14 +1003,15 @@ def _dispatch_due_unlocks() -> tuple[int, int]:
         dispatched, failed = 0, 0
         for row in rows:
             try:
-                _dispatch_single_unlock_otp(row)
+                to_email, sender_name, code, magic_url = _prepare_pre_registered_payload(row, base_url)
+                send_pre_registered_unlock_email(to_email, sender_name, code, magic_url)
                 dispatched += 1
             except Exception as exc:
-                logger.warning("Failed to dispatch unlock OTP for slug=%s: %s", row.get("slug"), exc)
+                logger.warning("Failed to dispatch unlock email for slug=%s: %s", row.get("slug"), exc)
                 failed += 1
         return dispatched, failed
 
-    if len(rows) > 1 and send_otp_email is _DEFAULT_SEND_OTP_EMAIL:
+    if len(rows) > 1 and send_pre_registered_unlock_email is _DEFAULT_SEND_PRE_REGISTERED:
         with smtp_batch_session():
             return _run_batch()
     return _run_batch()
@@ -923,7 +1031,7 @@ async def api_cron_dispatch_unlocks(request: Request) -> JSONResponse:
     if not provided or not secrets.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="Invalid cron secret.")
 
-    dispatched, failed = _dispatch_due_unlocks()
+    dispatched, failed = _dispatch_due_unlocks(_get_public_base_url(request))
     return JSONResponse({"dispatched": dispatched, "failed": failed})
 
 

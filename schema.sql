@@ -107,3 +107,58 @@ ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS unlock_email_sent_at TIMEST
 CREATE INDEX IF NOT EXISTS wrappeds_pending_unlock_idx
     ON public.wrappeds (unlock_utc_at)
     WHERE pending_email_enc IS NOT NULL AND unlock_email_sent_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS otp_challenges_scope_email_created_idx
+    ON public.otp_challenges (scope, email_hash, created_at DESC);
+
+-- Atomic single-round-trip OTP verification & consumption (cuts verify latency)
+CREATE OR REPLACE FUNCTION public.verify_and_consume_otp(
+    p_scope TEXT,
+    p_email_hash TEXT,
+    p_code_hash TEXT,
+    p_max_attempts INTEGER DEFAULT 5
+) RETURNS TABLE(ok BOOLEAN, status_code INTEGER, message TEXT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    v_row public.otp_challenges%ROWTYPE;
+    v_now TIMESTAMPTZ := now();
+    v_next_attempts INTEGER;
+BEGIN
+    SELECT * INTO v_row
+    FROM public.otp_challenges
+    WHERE scope = p_scope AND email_hash = p_email_hash
+    ORDER BY created_at DESC
+    LIMIT 1
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN QUERY SELECT FALSE, 400, 'No active verification code found. Request a new code.';
+        RETURN;
+    END IF;
+    IF v_now > v_row.expires_at THEN
+        RETURN QUERY SELECT FALSE, 400, 'Verification code expired. Request a new code.';
+        RETURN;
+    END IF;
+    IF v_row.attempts >= p_max_attempts THEN
+        RETURN QUERY SELECT FALSE, 429, 'Maximum failed attempts (5) reached. Request a new code.';
+        RETURN;
+    END IF;
+    IF v_row.code_hash <> p_code_hash THEN
+        v_next_attempts := v_row.attempts + 1;
+        UPDATE public.otp_challenges SET attempts = v_next_attempts WHERE id = v_row.id;
+        IF v_next_attempts >= p_max_attempts THEN
+            RETURN QUERY SELECT FALSE, 429, 'Invalid code. Maximum attempts reached; request a new code.';
+        ELSE
+            RETURN QUERY SELECT FALSE, 400, format('Invalid verification code (%s attempt(s) left).', p_max_attempts - v_next_attempts);
+        END IF;
+        RETURN;
+    END IF;
+
+    UPDATE public.otp_challenges SET expires_at = v_now WHERE id = v_row.id;
+    RETURN QUERY SELECT TRUE, 200, 'OK';
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.verify_and_consume_otp(TEXT, TEXT, TEXT, INTEGER) TO service_role;

@@ -73,37 +73,59 @@
       </p>
     </div>
 
-    <!-- Transmission Armed Banner (shown after early OTP pre-registration before unlock time) -->
-    <div id="armed-panel"
-      class="{{ '' if wrapped.is_armed else 'hidden' }} rounded-2xl border border-tau-emerald/60 bg-hull/95 p-5 shadow-gold-glow text-center space-y-2.5">
-      <div
-        class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-tau-emerald/60 bg-obsidian font-mono text-[10px] tracking-[0.18em] uppercase text-tau-emerald">
-        <span class="w-1.5 h-1.5 rounded-full bg-tau-emerald animate-pulse"></span>
-        TRANSMISSION ARMED
-      </div>
-      <p class="text-sm leading-relaxed text-champagne">
-        Armed — OTP will be dispatched within 5 minutes of unlock.
-      </p>
-      <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
-        <button id="armed-enter-code-btn" type="button"
-          class="font-mono text-[10.5px] text-solar-gold hover:text-champagne underline underline-offset-4 transition">
-          Already have your 6-digit code?
-        </button>
-        <form method="post" action="/w/{{ wrapped.slug }}/logout">
-          <button type="submit"
-            class="font-mono text-[10.5px] text-ivory/55 hover:text-solar-gold underline underline-offset-4 transition">
-            Use a different browser / clear session
+    <!-- Pre-Countdown Email Registration (visible ONLY while countdown > 0; no OTP shown early) -->
+    <div id="pre-countdown-panel"
+      class="rounded-2xl border border-solar-gold/55 bg-hull/95 p-6 shadow-gold-glow space-y-4">
+      <div id="register-box" class="space-y-4">
+        <div class="rounded-xl border border-solar-gold/35 bg-obsidian/90 px-3.5 py-2.5 space-y-1">
+          <p class="font-mono text-[10px] tracking-[0.14em] uppercase text-solar-gold">
+            PRE-REGISTER FOR UNLOCK
+          </p>
+          <p class="font-mono text-[11px] leading-relaxed text-champagne">
+            Enter your email and we'll send your unlock link &amp; code right when the timer hits zero—or just keep this page open.
+          </p>
+        </div>
+
+        <form id="register-email-form" class="space-y-3">
+          <div>
+            <label for="register-email"
+              class="block font-mono text-[10.5px] tracking-[0.16em] uppercase text-solar-gold/90 mb-1.5">
+              Personal Email Address
+            </label>
+            <input id="register-email" type="email" required autocomplete="email" placeholder="you@example.com"
+              class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 text-sm text-ivory placeholder-ivory/35 focus:border-solar-gold focus:outline-none" />
+          </div>
+          <button id="register-submit-btn" type="submit"
+            class="w-full rounded-lg bg-solar-gold px-4 py-3 font-display font-bold text-xs tracking-[0.1em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50">
+            Notify Me at Unlock
           </button>
         </form>
       </div>
+
+      <div id="register-confirmed-box" class="hidden text-center space-y-2.5">
+        <div
+          class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-tau-emerald/60 bg-obsidian font-mono text-[10px] tracking-[0.18em] uppercase text-tau-emerald">
+          <span class="w-1.5 h-1.5 rounded-full bg-tau-emerald animate-pulse"></span>
+          LINK QUEUED FOR 00:00
+        </div>
+        <p class="text-sm leading-relaxed text-champagne">
+          Registered (<span id="registered-email-display" class="font-mono text-solar-gold break-all"></span>). We'll email your direct link &amp; code right when the timer hits zero—or keep this page open to enter your code here.
+        </p>
+        <button id="change-registered-email-btn" type="button"
+          class="font-mono text-[10.5px] text-ivory/60 hover:text-solar-gold underline underline-offset-4 transition">
+          Use a different email
+        </button>
+      </div>
+
+      <p id="register-status" class="hidden rounded-lg border px-3.5 py-2.5 font-mono text-xs"></p>
     </div>
 
-    <!-- Email OTP Verification Gate (revealed only within 5 minutes of unlock or after unlock time) -->
+    <!-- Post-Countdown OTP Gate (hidden while countdown > 0; revealed at 00:00) -->
     <div id="otp-gate-panel"
       class="hidden rounded-2xl border border-solar-gold/55 bg-hull/95 p-6 shadow-gold-glow space-y-4">
       <div class="rounded-xl border border-solar-gold/40 bg-obsidian/90 px-3.5 py-2.5 space-y-1">
-        <p id="otp-early-hint" class="font-mono text-[10px] tracking-[0.14em] uppercase text-solar-gold">
-          VERIFY EMAIL TO ARM OR UNLOCK
+        <p id="otp-gate-hint" class="font-mono text-[10px] tracking-[0.14em] uppercase text-solar-gold">
+          UNLOCK WINDOW OPEN
         </p>
         <p class="font-mono text-[11px] leading-relaxed text-champagne">
           Use your primary personal email—this Wrapped will permanently lock to it.

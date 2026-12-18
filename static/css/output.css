@@ -675,6 +675,10 @@ html,
   bottom: 0px;
 }
 
+.bottom-16 {
+  bottom: 4rem;
+}
+
 .bottom-24 {
   bottom: 6rem;
 }
