@@ -150,3 +150,126 @@ Chronological log of all files, configurations, templates, backend modules, visu
 
 ## [Phase 10] Secrets & Sensitive Files `.gitignore` Hardening
 - **Updated `.gitignore`:** Added rules for `.env`, `.env.*` (preserving `.env.example`), key/certificate formats (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.crt`, `*.secret`), `secrets/`, `*credentials*.json`, `*service-account*.json`, `.venv/`, `__pycache__/`, `*.py[cod]`, `bin/`, `*.exe`, `*.log`, `.vercel/`, and OS files.
+
+---
+
+## [Phase 11] Instant Unlock Testing Mode
+- **Updated `db.py` & `main.py`:** Added `INSTANT_UNLOCK_TESTING = True` (marked to set `False` before final hosting) so `_validate_recipient_local_unlock()` and `GET /w/{slug}` (`instant_unlock: true`) allow immediate OTP unlock without waiting until midnight.
+- **Updated `static/js/recipient_gate.js`:** Bypassed countdown wait and revealed `#otp-gate-panel` immediately when `gate.instant_unlock` is `true`.
+- **Updated `templates/admin.html` & `static/js/admin_builder.js`:** Changed `openNewBuilder()` default unlock timestamp to `Now` (`localDatetimePlusMinutes(0)`) and added a **`Now`** quick-set button alongside **`+5m`**.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS.
+
+---
+
+## [Phase 12] Responsive Mobile Portrait Admin Layout (`375px–430px`)
+- **Updated `templates/admin_login.html`:** Added `overflow-x-hidden` on `body`, `max-w-[95vw] sm:max-w-md`, and `flex-wrap` header padding for mobile portrait viewports.
+- **Updated `templates/admin.html` & `static/js/admin_builder.js`:**
+  - Added `overflow-x-hidden` on `body` and wrapped header actions cleanly for small screens.
+  - Made the Roster table responsive with `overflow-x-auto`, stacked `< md` mobile cards (`block md:table-row`) with tap-friendly `px-3 py-2` buttons, and preserved desktop table columns on `md+`.
+  - Collapsed the builder metadata grid to `grid-cols-1 md:grid-cols-2` (`md:col-span-2` for unlock timestamp) and ensured slide cards & `LOG 01..07` inputs shrink/wrap cleanly (`min-w-0`, `flex-wrap`).
+  - Capped all three admin modals (`#cropper-modal`, `#reply-modal`, `#wipe-modal`) at `max-w-[95vw] max-h-[90dvh] overflow-y-auto`.
+- **Updated `templates/admin.html` & `static/js/cropper_4x5.js`:** Added `touch-action: none` (`style="touch-action: none;"` + `viewport.style.touchAction = "none"`) and non-passive `touchmove` `preventDefault()` on the `4:5` cropper viewport to prevent page scrolling or pull-to-refresh during touch panning.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS.
+
+---
+
+## [Phase 13] Full Mobile Portrait Responsiveness (`360px` / `393px`) for Admin & Login
+- **Updated `templates/base.html`:** Added `{% block html_class %}dark{% endblock %}` while keeping the `viewport-fit=cover` viewport meta tag intact.
+- **Updated `templates/admin_login.html`:** Locked `html`, `body`, and root `<main>` to `w-full max-w-full overflow-x-hidden`, scaled the `Unbounded` heading (`text-xl sm:text-2xl md:text-3xl`), added `min-w-0` / `break-words`, and used `min-h-[44px]` buttons.
+- **Updated `templates/admin.html` & `static/js/admin_builder.js`:**
+  - Locked `html`, `body`, and root wrapper to `w-full max-w-full overflow-x-hidden` with `min-w-0` across flex/grid containers and `break-words`/`break-all` on slugs and URLs.
+  - Replaced the `< md` HTML table layout with dedicated stacked vertical cards (`#wrappeds-mobile-cards`, `block md:hidden`) and kept the table strictly for `md:` and up (`hidden md:block`), sharing one `handleRosterClick` delegation handler.
+  - Collapsed multi-column builder metadata, slide selector, Act 2, Act 3, and save controls to `grid-cols-1 md:grid-cols-2` with `w-full` inputs and `min-h-[44px]` tap targets.
+  - Capped all modals (`#cropper-modal`, `#reply-modal`, `#wipe-modal`) at `w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto`.
+- **Updated `templates/admin.html` & `static/js/cropper_4x5.js`:** Sized the `4:5` cropper viewport to `w-[min(300px,calc(100vw-4.5rem))] aspect-[4/5]` with `touch-action: none` and scaled pointer drag deltas by `VIEW_W / viewport.clientWidth` for accurate touch panning on `360px` screens.
+- **Recompiled `static/css/output.css`:** Compiled and verified all new responsive classes in `output.css`.
+
+---
+
+## [Phase 14] Static Asset Cache-Busting & Layout Polish
+- **Updated `main.py`:** Added `asset_url()` Jinja global appending `?v=<mtime>` to `/static/css/*` and `/static/js/*` URLs so browsers never serve stale cached stylesheets or scripts across updates.
+- **Updated `templates/base.html`, `templates/admin.html`, `templates/teaser.html`, & `templates/partials/viewport_guards.html`:** Switched CSS and JS references to `asset_url(...)` and removed conflicting `max-w-full` overrides on `max-w-7xl` containers in `admin.html`.
+
+---
+
+## [Phase 15] Slice 4 — Full Recipient Viewer, PNG/Video Exports, Audio, Reply Letter & Vercel Config
+- **Extended `db.py`:** Added `get_reply_by_wrapped_id(wrapped_id)` and `create_reply_letter(wrapped_id, author_name, body)` backed by `public.reply_letters` with clean `409` conflict handling on duplicate replies.
+- **Extended `main.py` & deleted `templates/unlocked_stub.html`:**
+  - Updated `GET /w/{slug}` to render `templates/viewer.html` for verified recipients with `wrapped`, `existing_reply`, `music_track_info`, and `is_after_cutoff`.
+  - Added `GET /w/{slug}/reply` (authenticated via `hw_recipient_session`, read-only view for existing replies or post-cutoff, otherwise Reply Letter composer) and `POST /api/w/{slug}/reply` (cutoff check, validation, unique constraint `409`, non-blocking `emailer.send_reply_alert`).
+- **Created `templates/viewer.html` & `static/js/story_viewer.js`:**
+  - Built full-bleed `100dvh` 3-act story viewer including `templates/partials/viewport_guards.html`, all Act 1 cards (`card_1..7`), optional Act 2 (`card_8.html` with 3-blink `Transmission incoming ...` intro and safe `?`/`&download=human-wrapped-2026.mp4` link), and Act 3 (`closing_letter.html`).
+  - Implemented manual tap & horizontal swipe navigation strictly isolated from `[data-swipe-ignore="true"]`, `.tau-scroll`, `<video>`, `<audio>`, `<button>`, and `<a>`.
+  - Wired synchronous gesture-unlocked `<audio loop>` playback on `OPEN FINAL BRIEFING →`, header `🔊 / 🔇` toggle, dynamic Act 3 reply CTA (`WRITE A LETTER BACK` / `LETTER TRANSMITTED — VIEW REPLY` / cutoff state), and `html-to-image@1.11.3` PNG export (`.is-exporting` toggle in `finally`, WebKit warm-up pass, Web Share API with `<a download>` fallback).
+- **Created `templates/reply.html`:** Implemented the Tau Ceti Deep-Space Crew Briefing Terminal Reply Letter composer (unlimited body with live word counter), confirmation view, and cutoff notice.
+- **Created `.python-version` & `vercel.json`:** Pinned Python `3.12` and added minimal Vercel function config (`maxDuration: 30` on `main.py`) without deprecated `builds`/`routes` syntax.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS (`503ms`).
+
+---
+
+## [Phase 16] Single Looping Ambient Track (`moment.mp3`)
+- **Updated `db.py` & `main.py`:** Replaced the multi-track `MUSIC_TRACKS` options with `DEFAULT_MUSIC_TRACK = "moment"` (`label: "Moment"`, `file: "/static/audio/moment.mp3"`), always resolving and looping `/static/audio/moment.mp3` in `_validate_wrapped_payload()` and `_enrich_wrapped()`.
+- **Updated `templates/admin.html` & `static/js/admin_builder.js`:** Removed the track dropdown selector (`#b-music-track`), displaying a fixed `Moment — Looping MP3` readout and submitting `music_track: "moment"`.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS.
+
+---
+
+## [Phase 17] Continuous Looping Audio Across All Slides & Video/Exit Pause
+- **Created `static/js/ambient_audio.js`:** Unified audio controller that loops `/static/audio/moment.mp3` continuously across all slides (`1..N`) and `/w/{slug}/reply`, unlocks automatically on the first user interaction if initial autoplay is blocked, pauses automatically while any Act 2 `<video>` plays (`play`/`playing`) and resumes when `<video>` pauses/ends or slides change, pauses on `visibilitychange` (`hidden`) / `pagehide` when leaving the browser/site, and syncs position & mute state via `sessionStorage` (`hw_audio_time`, `hw_audio_muted`).
+- **Updated `templates/cards/_chrome.html`, `templates/viewer.html`, `static/js/story_viewer.js`, `templates/preview.html`, & `templates/reply.html`:** Wired `AmbientAudio.init()` and added a compact top-bar `🔊 / 🔇` mute toggle (`data-export-hide="true"`) across Slides 1–8 and `/w/{slug}/reply` while keeping Act 3's header toggle synced and removing duplicated audio logic.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS (`w-6 h-6` etc.) and verified `static/audio/moment.mp3` (`2,772,108` bytes) serves `200 OK`.
+
+---
+
+## [Phase 18] Early OTP Pre-Registration, Magic-Link Entry & Scheduled Unlock Email Dispatcher
+- **Updated `requirements.txt`:** Added `cryptography>=43.0.0`.
+- **Updated `schema.sql`:** Added nullable `pending_email_enc TEXT`, `unlock_utc_at TIMESTAMPTZ`, and `unlock_email_sent_at TIMESTAMPTZ` columns to `public.wrappeds` plus idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration SQL and `wrappeds_pending_unlock_idx` index.
+- **Updated `db.py`:**
+  - Added deterministic Fernet encryption helpers (`encrypt_email`, `decrypt_email`) derived from `SESSION_SECRET` (`SHA-256` + base64url).
+  - Added `pre_register_or_unlock_wrapped()`, `finalize_magic_link_unlock()`, `get_pending_unlock_dispatches()`, `mark_unlock_email_sent()`, and `parse_iso_utc()`.
+- **Updated `emailer.py`:** Added HTML support to `_smtp_send()` and implemented `send_unlocked_link_email(to_email, sender_name, magic_url)` with Gold & Black HTML styling and plain-text fallback.
+- **Updated `main.py`:**
+  - Enabled early OTP verification before `unlock_local_dt` (`POST /api/w/{slug}/otp/request` and `POST /api/w/{slug}/otp/verify`), computing `unlock_utc_at = parse(unlock_local_dt) - timedelta(minutes=utc_offset_minutes)`.
+  - Pre-registered users before `unlock_utc_at` keep `status = 'locked'`, store `pending_email_enc` + `unlock_utc_at`, and receive `hw_recipient_session`; users past `unlock_utc_at` unlock immediately, trigger the one-time Admin Unlock Alert, and receive a confirmation email with their direct magic link.
+  - Added `?unlock_token=<signed>` magic-link verification on `GET /w/{slug}` (setting `hw_recipient_session`, transitioning to `unlocked` + firing one-time Admin Unlock Alert, and redirecting `302` without the token) and prevented rendering `viewer.html` before `unlock_utc_at` (unless `INSTANT_UNLOCK_TESTING = True`).
+  - Added `GET`/`POST /api/cron/dispatch-unlocks` authenticated via `X-Cron-Secret` or `Authorization: Bearer <CRON_SECRET>`, decrypting `pending_email_enc`, minting signed `unlock_token` links (`PUBLIC_BASE_URL` or request origin), sending via Gmail SMTP, clearing `pending_email_enc`, setting `unlock_email_sent_at`, and returning `{"dispatched": N, "failed": M}`.
+- **Updated `templates/teaser.html` & `static/js/recipient_gate.js`:** Added the **"Transmission Armed"** panel (`"We'll email your unlocked link as soon as your timer hits zero."`) and early OTP pre-registration UI alongside the ticking countdown.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS (`499ms`).
+
+---
+
+## [Phase 19] Default `+5m` Testing Unlock Window
+- **Updated `static/js/admin_builder.js` & `templates/admin.html`:** Changed `openNewBuilder()` default unlock timestamp from `Now` (`0` min) back to **5 minutes from now** (`localDatetimePlusMinutes(5)`) and updated the field hint (`Defaults to +5m from now • Click Now for immediate unlock`).
+- **Updated `db.py`:** Set `INSTANT_UNLOCK_TESTING = False` so `+5m` Wrappeds run the live 5-minute countdown & early OTP pre-registration flow, while clicking **Now** still creates an immediately unlockable Wrapped.
+- **Recompiled `static/css/output.css`:** Compiled updated Tailwind CSS.
+
+---
+
+## [Phase 20] Guaranteed Unlock Email Delivery on Auto-Reload & Local Polling
+- **Updated `main.py`:**
+  - Fixed `GET /w/{slug}` auto-unlock (when a pre-registered tab reloads right as the timer hits zero) to decrypt `pending_email_enc`, send `send_unlocked_link_email()`, and call `mark_unlock_email_sent()` before `finalize_magic_link_unlock()` clears `pending_email_enc`.
+  - Extracted shared `_send_and_mark_unlock_email()` and `_dispatch_due_unlocks()` helpers used by `/api/cron/dispatch-unlocks` and a local-only `lifespan` background poller (`15s` interval when `VERCEL` env var is unset) so scheduled unlock emails deliver automatically during local `uvicorn` testing even if the browser tab is closed.
+
+---
+
+## [Phase 21] GitHub `README.md` & Full Codebase Audit
+- **Created `README.md`:** Documented project overview, tech stack, complete folder structure, end-to-end architecture (Admin OTP, early pre-registration, scheduled magic-link dispatch, 3-act viewer, PNG/video exports, Reply Letter), Supabase setup, local development, and Vercel deployment instructions.
+
+---
+
+## [Phase 22] Storage Wipe Fix, Batch SMTP & Code Deduplication
+- **Fixed `storage.py` (`wipe_all_storage_objects`):** Replaced 2-level folder listing with a recursive BFS queue so 3-level media paths (`{prefix}/{kind}/{uuid}.{ext}`) at any depth are collected and deleted in batches of 100.
+- **Optimized `emailer.py` & `main.py`:** Added `smtp_batch_session()` (`ContextVar`) so multi-recipient `_dispatch_due_unlocks()` runs reuse one `SMTP_SSL` connection without changing `send_unlocked_link_email()`'s signature.
+- **Deduplicated JS (`static/js/ui_helpers.js`, `story_viewer.js`, `preview.html`, `admin_login.html`, `recipient_gate.js`, `reply.html`):**
+  - Extracted `UIHelpers` (`safeJson`, `setStatus`, `startCooldown`) into `static/js/ui_helpers.js` across login, teaser gate, and reply composer.
+  - Exported `window.initStoryDeck()` from `static/js/story_viewer.js` and reused it in `templates/preview.html`, removing ~140 lines of duplicated slide/intro/swipe/keyboard JS.
+- **Cleaned `db.py` & `main.py`:** Removed unused `claim_or_verify_wrapped_recipient()` and `_is_valid_email_format()`, and consolidated `_require_live_wrapped()` and `_require_valid_email()`.
+- **Updated `README.md` & recompiled `static/css/output.css`:** Added `ui_helpers.js` to the folder tree and verified full end-to-end regression suite.
+
+---
+
+## [Phase 23] `README.md` Sanitization & Optimization Docs
+- **Updated `README.md`:**
+  - Replaced environment-specific bucket names, sample URLs, emails, and local `file:///` paths with `<placeholders>` (`<your-supabase-bucket>`, `<your-supabase-url>`, `<your-service-role-key>`, `<your-gmail-address>`, `<your-google-app-password>`, `<your-admin-email>`, `<your-sender-name>`, `<your-64-char-session-secret>`, `<your-cron-secret>`, `<your-public-base-url>`, `<your-vercel-app-url>`) and relative GitHub links (`schema.sql`, `supabase_cors.json`, `.gitignore`, `.python-version`).
+  - Added an **Optimization & Architecture Highlights** section documenting the recursive BFS bucket wipe (`storage.py`), pooled `smtp_batch_session()` connection reuse (`emailer.py`), shared `UIHelpers` & `initStoryDeck()` frontend modules (`static/js/ui_helpers.js`, `static/js/story_viewer.js`), and consolidated `_require_live_wrapped()` / `_require_valid_email()` route guards (`main.py`).
+  - Verified with `Select-String` that zero sensitive bucket/project/email/local-path literals remain in `README.md`.

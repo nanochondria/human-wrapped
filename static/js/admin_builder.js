@@ -23,6 +23,7 @@
   let rawPhotoFiles = {}; // In-session uncropped File objects keyed by template_id
 
   const alertEl = document.getElementById("admin-alert");
+  const rosterMobileCards = document.getElementById("wrappeds-mobile-cards");
   const rosterTbody = document.getElementById("wrappeds-tbody");
   const rosterCount = document.getElementById("roster-count");
   const emptyRoster = document.getElementById("empty-roster");
@@ -36,6 +37,7 @@
   const recipientInput = document.getElementById("b-recipient-label");
   const senderInput = document.getElementById("b-sender-name");
   const unlockInput = document.getElementById("b-unlock-dt");
+  const unlockNowBtn = document.getElementById("b-unlock-now");
   const unlockPlus5mBtn = document.getElementById("b-unlock-plus-5m");
 
   function localDatetimePlusMinutes(mins) {
@@ -60,7 +62,6 @@
   const videoMetaText = document.getElementById("video-meta-text");
   const videoPreviewLink = document.getElementById("video-preview-link");
 
-  const musicSelect = document.getElementById("b-music-track");
   const letterInput = document.getElementById("b-closing-letter");
   const letterCharCount = document.getElementById("letter-char-count");
   const letterSignoffPreview = document.getElementById("letter-signoff-preview");
@@ -150,52 +151,69 @@
   function renderRoster() {
     rosterCount.textContent = `${wrappeds.length} total`;
     if (wrappeds.length === 0) {
-      rosterTbody.innerHTML = "";
+      if (rosterMobileCards) rosterMobileCards.innerHTML = "";
+      if (rosterTbody) rosterTbody.innerHTML = "";
       emptyRoster.classList.remove("hidden");
       return;
     }
     emptyRoster.classList.add("hidden");
 
-    rosterTbody.innerHTML = wrappeds
-      .map((item) => {
-        const isUnlocked = item.status === "unlocked";
-        const reply = item.reply_letter;
-        const replyCell = reply
-          ? `<button type="button" data-view-reply="${escapeHtml(item.id)}" class="px-2.5 py-1 rounded border border-solar-gold/50 bg-solar-gold/10 font-mono text-[11px] text-champagne hover:bg-solar-gold/25 transition">View Reply</button>`
-          : `<span class="font-mono text-xs text-ivory/45">None</span>`;
+    const buildRows = (isMobile) =>
+      wrappeds
+        .map((item) => {
+          const isUnlocked = item.status === "unlocked";
+          const reply = item.reply_letter;
+          const replyCell = reply
+            ? `<button type="button" data-view-reply="${escapeHtml(item.id)}" class="min-h-[36px] md:min-h-0 px-3 py-1.5 md:px-2.5 md:py-1 rounded border border-solar-gold/50 bg-solar-gold/10 font-mono text-[11px] text-champagne hover:bg-solar-gold/25 transition">View Reply</button>`
+            : `<span class="font-mono text-xs text-ivory/45">None</span>`;
+          const unlockDisplay = escapeHtml((item.unlock_local_dt || "").replace("T", " "));
+          const editDisabledAttr = isUnlocked ? "disabled title='Unlocked Wrappeds are immutable'" : "";
+          const editCls = isUnlocked ? "opacity-35 cursor-not-allowed" : "hover:border-solar-gold hover:text-champagne";
+          const delCls = isUnlocked ? "opacity-35 cursor-not-allowed" : "hover:bg-astrophage/30";
+          const btnPad = isMobile ? "min-h-[44px] px-3 py-2 text-center justify-center" : "px-2.5 py-1.5";
+          const actionsHtml = `
+            <a href="/admin/preview/${encodeURIComponent(item.slug)}" target="_blank" class="inline-flex items-center ${btnPad} rounded border border-solar-gold/40 bg-obsidian font-mono text-[11px] text-champagne hover:bg-solar-gold/15 transition">Preview</a>
+            <button type="button" data-copy-slug="${escapeHtml(item.slug)}" class="inline-flex items-center ${btnPad} rounded border border-solar-gold/40 bg-obsidian font-mono text-[11px] text-solar-gold hover:bg-solar-gold/15 transition">Copy Link</button>
+            <button type="button" data-edit-id="${escapeHtml(item.id)}" ${editDisabledAttr} class="inline-flex items-center ${btnPad} rounded border border-ivory/25 bg-obsidian font-mono text-[11px] text-ivory/85 transition ${editCls}">Edit</button>
+            <button type="button" data-delete-id="${escapeHtml(item.id)}" ${editDisabledAttr} class="inline-flex items-center ${btnPad} rounded border border-astrophage/55 bg-astrophage/10 font-mono text-[11px] text-ivory/90 transition ${delCls}">Delete</button>
+          `;
 
-        const editDisabledAttr = isUnlocked ? "disabled title='Unlocked Wrappeds are immutable'" : "";
-        const disabledClasses = isUnlocked ? "opacity-35 cursor-not-allowed" : "hover:border-solar-gold hover:text-champagne";
-
-        return `
-          <tr class="hover:bg-obsidian/40 transition">
-            <td class="px-5 py-3.5">
-              <div class="font-semibold text-ivory">${escapeHtml(item.recipient_label)}</div>
-              <div class="font-mono text-[11px] text-ivory/50">/w/${escapeHtml(item.slug)}</div>
-            </td>
-            <td class="px-5 py-3.5">${statusBadgeHtml(item.status)}</td>
-            <td class="px-5 py-3.5 font-mono text-xs text-ivory/80">${escapeHtml((item.unlock_local_dt || "").replace("T", " "))}</td>
-            <td class="px-5 py-3.5">${replyCell}</td>
-            <td class="px-5 py-3.5">
-              <div class="flex items-center justify-end gap-2">
-                <a href="/admin/preview/${encodeURIComponent(item.slug)}" target="_blank" class="px-2.5 py-1.5 rounded border border-solar-gold/40 bg-obsidian font-mono text-[11px] text-champagne hover:bg-solar-gold/15 transition">
-                  Preview
-                </a>
-                <button type="button" data-copy-slug="${escapeHtml(item.slug)}" class="px-2.5 py-1.5 rounded border border-solar-gold/40 bg-obsidian font-mono text-[11px] text-solar-gold hover:bg-solar-gold/15 transition">
-                  Copy Link
-                </button>
-                <button type="button" data-edit-id="${escapeHtml(item.id)}" ${editDisabledAttr} class="px-2.5 py-1.5 rounded border border-ivory/25 bg-obsidian font-mono text-[11px] text-ivory/85 transition ${disabledClasses}">
-                  Edit
-                </button>
-                <button type="button" data-delete-id="${escapeHtml(item.id)}" ${editDisabledAttr} class="px-2.5 py-1.5 rounded border border-astrophage/55 bg-astrophage/10 font-mono text-[11px] text-ivory/90 transition ${isUnlocked ? "opacity-35 cursor-not-allowed" : "hover:bg-astrophage/30"}">
-                  Delete
-                </button>
+          if (isMobile) {
+            return `
+              <div class="p-4 space-y-3 min-w-0">
+                <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                  <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-ivory break-words">${escapeHtml(item.recipient_label)}</div>
+                    <div class="font-mono text-[11px] text-ivory/50 break-all">/w/${escapeHtml(item.slug)}</div>
+                  </div>
+                  <div class="shrink-0">${statusBadgeHtml(item.status)}</div>
+                </div>
+                <div class="grid grid-cols-1 gap-1.5 text-xs">
+                  <div class="font-mono text-ivory/80 break-words"><span class="text-solar-gold/75">Unlock:</span> ${unlockDisplay}</div>
+                  <div class="flex items-center gap-2 font-mono text-ivory/80"><span class="text-solar-gold/75">Reply:</span> ${replyCell}</div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">${actionsHtml}</div>
               </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
+            `;
+          }
+
+          return `
+            <tr class="hover:bg-obsidian/40 transition">
+              <td class="px-5 py-3.5">
+                <div class="font-semibold text-ivory break-words">${escapeHtml(item.recipient_label)}</div>
+                <div class="font-mono text-[11px] text-ivory/50 break-all">/w/${escapeHtml(item.slug)}</div>
+              </td>
+              <td class="px-5 py-3.5">${statusBadgeHtml(item.status)}</td>
+              <td class="px-5 py-3.5 font-mono text-xs text-ivory/80">${unlockDisplay}</td>
+              <td class="px-5 py-3.5">${replyCell}</td>
+              <td class="px-5 py-3.5"><div class="flex flex-wrap items-center justify-end gap-2">${actionsHtml}</div></td>
+            </tr>
+          `;
+        })
+        .join("");
+
+    if (rosterMobileCards) rosterMobileCards.innerHTML = buildRows(true);
+    if (rosterTbody) rosterTbody.innerHTML = buildRows(false);
   }
 
   async function refreshRoster() {
@@ -254,9 +272,9 @@
           slide.log_lines = lines;
           bodyHtml = `
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-mono text-[11px] text-ivory/75">2 to 7 log lines (strictly ≤ 45 characters each)</span>
-                <button type="button" data-add-log="${index}" ${lines.length >= 7 ? "disabled" : ""} class="px-2.5 py-1 rounded border border-solar-gold/45 bg-hull font-mono text-[11px] text-champagne hover:bg-solar-gold/15 disabled:opacity-40">
+                <button type="button" data-add-log="${index}" ${lines.length >= 7 ? "disabled" : ""} class="min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1 rounded border border-solar-gold/45 bg-hull font-mono text-[11px] text-champagne hover:bg-solar-gold/15 disabled:opacity-40">
                   + Add Line (${lines.length}/7)
                 </button>
               </div>
@@ -266,18 +284,18 @@
                     const len = (line || "").length;
                     const bad = len > 45;
                     return `
-                      <div class="flex items-center gap-2">
-                        <span class="font-mono text-[10px] text-solar-gold w-12 shrink-0">LOG ${String(lIdx + 1).padStart(2, "0")}</span>
+                      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                        <span class="font-mono text-[10px] text-solar-gold w-11 shrink-0">LOG ${String(lIdx + 1).padStart(2, "0")}</span>
                         <input
                           type="text"
                           data-log-input="${index}:${lIdx}"
                           value="${escapeHtml(line)}"
                           maxlength="60"
                           placeholder="Max 45 characters..."
-                          class="flex-1 rounded border ${bad ? "border-astrophage" : "border-solar-gold/30"} bg-hull px-3 py-1.5 font-mono text-xs text-ivory focus:border-solar-gold focus:outline-none"
+                          class="w-full flex-1 min-w-0 min-h-[40px] rounded border ${bad ? "border-astrophage" : "border-solar-gold/30"} bg-hull px-2.5 sm:px-3 py-1.5 font-mono text-xs text-ivory focus:border-solar-gold focus:outline-none"
                         />
-                        <span data-log-counter="${index}:${lIdx}" class="font-mono text-[10px] w-14 text-right ${bad ? "text-astrophage font-bold" : "text-ivory/60"}">${len}/45</span>
-                        <button type="button" data-del-log="${index}:${lIdx}" ${lines.length <= 2 ? "disabled" : ""} class="px-2 py-1 rounded border border-ivory/20 font-mono text-xs text-ivory/70 hover:text-astrophage disabled:opacity-30">×</button>
+                        <span data-log-counter="${index}:${lIdx}" class="font-mono text-[10px] w-10 sm:w-14 text-right shrink-0 ${bad ? "text-astrophage font-bold" : "text-ivory/60"}">${len}/45</span>
+                        <button type="button" data-del-log="${index}:${lIdx}" ${lines.length <= 2 ? "disabled" : ""} class="min-h-[40px] min-w-[36px] px-2 py-1 rounded border border-ivory/20 font-mono text-xs text-ivory/70 hover:text-astrophage shrink-0 disabled:opacity-30">×</button>
                       </div>
                     `;
                   })
@@ -307,19 +325,19 @@
                     ? `<img src="${escapeHtml(previewSrc)}" alt="4:5 preview" class="w-16 h-20 object-cover rounded border border-solar-gold/60 bg-black shrink-0" />`
                     : `<div class="w-16 h-20 rounded border border-dashed border-solar-gold/40 bg-obsidian flex items-center justify-center font-mono text-[9px] text-solar-gold/70 text-center px-1 shrink-0">4:5<br/>REQ</div>`
                 }
-                <div class="space-y-1.5">
+                <div class="space-y-1.5 min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" data-choose-photo="${index}" class="px-3 py-1.5 rounded border border-solar-gold/55 bg-hull font-mono text-xs text-champagne hover:bg-solar-gold/15 transition">
+                    <button type="button" data-choose-photo="${index}" class="min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded border border-solar-gold/55 bg-hull font-mono text-xs text-champagne hover:bg-solar-gold/15 transition">
                       ${hasPhoto ? "Upload New Photo" : "Choose 4:5 Photo (≤10 MB)"}
                     </button>
                     ${
                       hasPhoto
-                        ? `<button type="button" ${reCropAction} class="px-3 py-1.5 rounded border border-ivory/25 bg-obsidian font-mono text-xs text-ivory/85 hover:border-solar-gold transition">${reCropLabel}</button>`
+                        ? `<button type="button" ${reCropAction} class="min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded border border-ivory/25 bg-obsidian font-mono text-xs text-ivory/85 hover:border-solar-gold transition">${reCropLabel}</button>`
                         : ""
                     }
                   </div>
-                  <p data-photo-err="${index}" class="hidden font-mono text-[11px] text-astrophage"></p>
-                  <p class="font-mono text-[10px] text-ivory/55">${hasPhoto ? "1080×1350 4:5 baked & uploaded to wrapped2026" : "JPG, PNG, or WebP • Interactive 4:5 cropper opens automatically"}</p>
+                  <p data-photo-err="${index}" class="hidden font-mono text-[11px] text-astrophage break-words"></p>
+                  <p class="font-mono text-[10px] text-ivory/55 break-words">${hasPhoto ? "1080×1350 4:5 baked & uploaded to wrapped2026" : "JPG, PNG, or WebP • Interactive 4:5 cropper opens automatically"}</p>
                 </div>
               </div>
             `;
@@ -346,20 +364,20 @@
         }
 
         return `
-          <div class="rounded-xl border border-solar-gold/35 bg-hull/90 p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-solar-gold/15 border border-solar-gold/40 font-mono text-[11px] font-bold text-solar-gold">
+          <div class="rounded-xl border border-solar-gold/35 bg-hull/90 p-3.5 sm:p-4 space-y-3 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded bg-solar-gold/15 border border-solar-gold/40 font-mono text-[11px] font-bold text-solar-gold shrink-0">
                   #${index + 1}
                 </span>
-                <h4 class="font-display font-bold text-xs uppercase tracking-[0.06em] text-champagne">
+                <h4 class="font-display font-bold text-xs uppercase tracking-[0.06em] text-champagne break-words">
                   ${meta.name}
                 </h4>
               </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" data-move-up="${index}" ${index === 0 ? "disabled" : ""} class="px-2 py-1 rounded border border-ivory/20 font-mono text-xs text-ivory/80 hover:border-solar-gold disabled:opacity-30">↑</button>
-                <button type="button" data-move-down="${index}" ${index === builderSlides.length - 1 ? "disabled" : ""} class="px-2 py-1 rounded border border-ivory/20 font-mono text-xs text-ivory/80 hover:border-solar-gold disabled:opacity-30">↓</button>
-                <button type="button" data-remove-slide="${index}" ${canRemove ? "" : "disabled title='Minimum 2 slides required'"} class="px-2.5 py-1 rounded border border-astrophage/50 font-mono text-xs text-ivory/85 hover:bg-astrophage/25 disabled:opacity-30">Remove</button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-move-up="${index}" ${index === 0 ? "disabled" : ""} class="min-h-[38px] min-w-[38px] px-2 py-1 rounded border border-ivory/20 font-mono text-xs text-ivory/80 hover:border-solar-gold disabled:opacity-30">↑</button>
+                <button type="button" data-move-down="${index}" ${index === builderSlides.length - 1 ? "disabled" : ""} class="min-h-[38px] min-w-[38px] px-2 py-1 rounded border border-ivory/20 font-mono text-xs text-ivory/80 hover:border-solar-gold disabled:opacity-30">↓</button>
+                <button type="button" data-remove-slide="${index}" ${canRemove ? "" : "disabled title='Minimum 2 slides required'"} class="min-h-[38px] px-2.5 py-1 rounded border border-astrophage/50 font-mono text-xs text-ivory/85 hover:bg-astrophage/25 disabled:opacity-30">Remove</button>
               </div>
             </div>
             ${bodyHtml}
@@ -378,7 +396,6 @@
     recipientInput.value = "";
     senderInput.value = senderDefault;
     unlockInput.value = localDatetimePlusMinutes(5);
-    musicSelect.value = "tau-ceti-drift";
     letterInput.value = "";
     builderSlides = [
       { template_id: 1, answer_text: "" },
@@ -402,7 +419,6 @@
     recipientInput.value = item.recipient_label || "";
     senderInput.value = item.sender_name || senderDefault;
     unlockInput.value = (item.unlock_local_dt || "2027-01-01T00:00:00").slice(0, 16);
-    musicSelect.value = item.music_track || "none";
     letterInput.value = item.closing_letter || "";
     builderSlides = (item.slides_json || []).map((s) => ({
       template_id: Number(s.template_id),
@@ -492,7 +508,7 @@
       }),
       video_url: builderVideoUrl || null,
       closing_letter: letterInput.value.trim(),
-      music_track: musicSelect.value || "none",
+      music_track: "moment",
     };
 
     try {
@@ -647,9 +663,9 @@
   });
 
   // -------------------------------------------------------------------------
-  // Event Delegation: Roster & Builder
+  // Event Delegation: Roster (Mobile Cards + Desktop Table) & Builder
   // -------------------------------------------------------------------------
-  rosterTbody?.addEventListener("click", async (e) => {
+  async function handleRosterClick(e) {
     const copyBtn = e.target.closest("[data-copy-slug]");
     if (copyBtn) {
       const slug = copyBtn.getAttribute("data-copy-slug");
@@ -700,7 +716,10 @@
       showGlobalAlert(`Deleted Wrapped for ${item.recipient_label}.`);
       await refreshRoster();
     }
-  });
+  }
+
+  rosterTbody?.addEventListener("click", handleRosterClick);
+  rosterMobileCards?.addEventListener("click", handleRosterClick);
 
   slidesContainer?.addEventListener("input", (e) => {
     const answerInput = e.target.closest("[data-answer-input]");
@@ -861,6 +880,9 @@
   });
 
   newWrappedBtn?.addEventListener("click", openNewBuilder);
+  unlockNowBtn?.addEventListener("click", () => {
+    unlockInput.value = localDatetimePlusMinutes(0);
+  });
   unlockPlus5mBtn?.addEventListener("click", () => {
     unlockInput.value = localDatetimePlusMinutes(5);
   });

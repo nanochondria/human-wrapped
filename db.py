@@ -1,9 +1,12 @@
+import base64
 import hashlib
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any
+
+from cryptography.fernet import Fernet
 
 try:
     from dotenv import load_dotenv
@@ -16,18 +19,17 @@ from supabase import Client, create_client
 
 HARD_CUTOFF_LOCAL_DT = "2027-01-15T23:59:59"
 HARD_CUTOFF_UTC = datetime(2027, 1, 16, 11, 59, 59, tzinfo=timezone.utc)  # 2027-01-15T23:59:59 UTC-12
+INSTANT_UNLOCK_TESTING = False  # Enforces target unlock_local_dt; use "Now" button in Admin Builder for instant unlock testing
 OTP_EXPIRY_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_COOLDOWN_SECONDS = 30
 OTP_RATE_LIMIT_MAX = 3
 OTP_RATE_LIMIT_WINDOW_MINUTES = 15
 
+DEFAULT_MUSIC_TRACK = "moment"
+
 MUSIC_TRACKS: dict[str, dict[str, str]] = {
-    "none": {"label": "No Music", "file": ""},
-    "tau-ceti-drift": {"label": "Tau Ceti Drift", "file": "/static/audio/tau-ceti-drift.mp3"},
-    "petrova-glow": {"label": "Petrova Glow", "file": "/static/audio/petrova-glow.mp3"},
-    "eridian-chords": {"label": "Eridian Chords", "file": "/static/audio/eridian-chords.mp3"},
-    "solar-orbit": {"label": "Solar Orbit", "file": "/static/audio/solar-orbit.mp3"},
+    "moment": {"label": "Moment", "file": "/static/audio/moment.mp3"},
 }
 
 
@@ -43,12 +45,29 @@ def sha256_hex(value: str) -> str:
     return hashlib.sha256(value.strip().lower().encode("utf-8")).hexdigest()
 
 
-def _parse_iso_utc(value: str) -> datetime:
+def _get_fernet() -> Fernet:
+    secret = os.environ.get("SESSION_SECRET", "").strip() or "dev-local-session-secret-change-me"
+    key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode("utf-8")).digest())
+    return Fernet(key)
+
+
+def encrypt_email(email: str) -> str:
+    return _get_fernet().encrypt(email.strip().encode("utf-8")).decode("ascii")
+
+
+def decrypt_email(token: str) -> str:
+    return _get_fernet().decrypt(token.encode("ascii")).decode("utf-8")
+
+
+def parse_iso_utc(value: str) -> datetime:
     normalized = value.replace("Z", "+00:00")
     dt = datetime.fromisoformat(normalized)
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+_parse_iso_utc = parse_iso_utc
 
 
 def get_sender_default() -> str:
@@ -260,49 +279,169 @@ def delete_wrapped(wrapped_id: str) -> None:
     client.table("wrappeds").delete().eq("id", wrapped_id).execute()
 
 
-def claim_or_verify_wrapped_recipient(wrapped_id: str, email_hash: str) -> tuple[dict[str, Any], bool]:
+def pre_register_or_unlock_wrapped(
+    wrapped_id: str,
+    email: str,
+    email_hash: str,
+    unlock_utc_at: datetime,
+) -> tuple[dict[str, Any], bool, bool]:
     """
-    Atomically bind claimed_email_hash on first unlock, or allow same-user re-entry.
-    Returns (wrapped_row, first_unlock).
-    Raises OTPError(403) if claimed by a different email_hash.
+    Bind claimed_email_hash and either pre-register (status='locked', pending_email_enc)
+    if now(UTC) < unlock_utc_at, or unlock immediately if past unlock time.
+    Returns (wrapped_row, unlocked_now, first_unlock).
     """
     client = require_supabase()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_utc = datetime.now(timezone.utc)
+    now_iso = now_utc.isoformat()
+    unlock_iso = unlock_utc_at.astimezone(timezone.utc).isoformat()
+    unlock_ready = INSTANT_UNLOCK_TESTING or (now_utc >= unlock_utc_at)
 
-    claim_resp = (
+    if unlock_ready:
+        claim_resp = (
+            client.table("wrappeds")
+            .update(
+                {
+                    "claimed_email_hash": email_hash,
+                    "status": "unlocked",
+                    "unlocked_at": now_iso,
+                    "unlock_utc_at": unlock_iso,
+                    "pending_email_enc": None,
+                    "unlock_email_sent_at": now_iso,
+                }
+            )
+            .eq("id", wrapped_id)
+            .is_("claimed_email_hash", "null")
+            .execute()
+        )
+        if claim_resp.data:
+            return claim_resp.data[0], True, True
+
+        existing = get_wrapped_by_id(wrapped_id)
+        if existing is None:
+            raise OTPError("Wrapped not found.", status_code=404)
+        if existing.get("claimed_email_hash") != email_hash:
+            raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
+
+        first_unlock = existing.get("unlocked_at") is None
+        if existing.get("status") != "unlocked" or first_unlock:
+            upd_fields: dict[str, Any] = {
+                "status": "unlocked",
+                "pending_email_enc": None,
+                "unlock_utc_at": unlock_iso,
+            }
+            if first_unlock:
+                upd_fields["unlocked_at"] = now_iso
+            if existing.get("unlock_email_sent_at") is None:
+                upd_fields["unlock_email_sent_at"] = now_iso
+            upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
+            if upd.data:
+                existing = upd.data[0]
+        return existing, True, first_unlock
+
+    # Early pre-registration before unlock_utc_at: keep status='locked' and store encrypted email
+    enc_email = encrypt_email(email)
+    pre_resp = (
         client.table("wrappeds")
         .update(
             {
                 "claimed_email_hash": email_hash,
-                "status": "unlocked",
-                "unlocked_at": now_iso,
+                "pending_email_enc": enc_email,
+                "unlock_utc_at": unlock_iso,
+                "unlock_email_sent_at": None,
             }
         )
         .eq("id", wrapped_id)
         .is_("claimed_email_hash", "null")
         .execute()
     )
-    if claim_resp.data:
-        return claim_resp.data[0], True
+    if pre_resp.data:
+        return pre_resp.data[0], False, False
 
     existing = get_wrapped_by_id(wrapped_id)
     if existing is None:
         raise OTPError("Wrapped not found.", status_code=404)
+    if existing.get("claimed_email_hash") != email_hash:
+        raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
+    if existing.get("status") == "unlocked":
+        return existing, True, False
 
-    claimed = existing.get("claimed_email_hash")
-    if claimed == email_hash:
-        if existing.get("status") != "unlocked":
-            upd = (
-                client.table("wrappeds")
-                .update({"status": "unlocked"})
-                .eq("id", wrapped_id)
-                .execute()
-            )
-            if upd.data:
-                existing = upd.data[0]
-        return existing, False
+    upd_fields = {"unlock_utc_at": unlock_iso}
+    if existing.get("unlock_email_sent_at") is None:
+        upd_fields["pending_email_enc"] = enc_email
+    upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
+    return (upd.data[0] if upd.data else existing), False, False
 
-    raise OTPError("This Wrapped is permanently locked to another email address.", status_code=403)
+
+def finalize_magic_link_unlock(wrapped_id: str, email_hash: str) -> tuple[dict[str, Any], bool]:
+    """Transition a claimed Wrapped to unlocked (firing first_unlock=True only if unlocked_at was NULL)."""
+    client = require_supabase()
+    existing = get_wrapped_by_id(wrapped_id)
+    if existing is None:
+        raise OTPError("Wrapped not found.", status_code=404)
+    if existing.get("claimed_email_hash") != email_hash:
+        raise OTPError("Invalid unlock token for this recipient.", status_code=403)
+
+    first_unlock = existing.get("unlocked_at") is None
+    if existing.get("status") != "unlocked" or first_unlock or existing.get("pending_email_enc"):
+        upd_fields: dict[str, Any] = {"status": "unlocked", "pending_email_enc": None}
+        if first_unlock:
+            upd_fields["unlocked_at"] = datetime.now(timezone.utc).isoformat()
+        upd = client.table("wrappeds").update(upd_fields).eq("id", wrapped_id).execute()
+        if upd.data:
+            existing = upd.data[0]
+    return existing, first_unlock
+
+
+def get_pending_unlock_dispatches() -> list[dict[str, Any]]:
+    client = require_supabase()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    resp = (
+        client.table("wrappeds")
+        .select("id, slug, sender_name, claimed_email_hash, pending_email_enc, unlock_utc_at")
+        .not_.is_("pending_email_enc", "null")
+        .is_("unlock_email_sent_at", "null")
+        .lte("unlock_utc_at", now_iso)
+        .execute()
+    )
+    return resp.data or []
+
+
+def mark_unlock_email_sent(wrapped_id: str) -> None:
+    client = require_supabase()
+    client.table("wrappeds").update(
+        {
+            "pending_email_enc": None,
+            "unlock_email_sent_at": datetime.now(timezone.utc).isoformat(),
+        }
+    ).eq("id", wrapped_id).execute()
+
+
+def get_reply_by_wrapped_id(wrapped_id: str) -> dict[str, Any] | None:
+    client = require_supabase()
+    resp = client.table("reply_letters").select("*").eq("wrapped_id", wrapped_id).limit(1).execute()
+    rows = resp.data or []
+    return rows[0] if rows else None
+
+
+def create_reply_letter(wrapped_id: str, author_name: str, body: str) -> dict[str, Any]:
+    client = require_supabase()
+    if get_reply_by_wrapped_id(wrapped_id) is not None:
+        raise OTPError("A Reply Letter has already been transmitted for this Wrapped.", status_code=409)
+    try:
+        resp = (
+            client.table("reply_letters")
+            .insert({"wrapped_id": wrapped_id, "author_name": author_name, "body": body})
+            .execute()
+        )
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "23505" in msg or "duplicate" in msg or "unique" in msg:
+            raise OTPError("A Reply Letter has already been transmitted for this Wrapped.", status_code=409) from exc
+        raise
+    rows = resp.data or []
+    if not rows:
+        raise RuntimeError("Failed to save Reply Letter.")
+    return rows[0]
 
 
 def wipe_all_db_rows() -> dict[str, int]:
@@ -378,7 +517,7 @@ def get_demo_wrapped(cards_param: str | None = None) -> dict[str, Any]:
         slides = all_slides
 
     sender = get_sender_default()
-    track_key = "tau-ceti-drift"
+    track_key = DEFAULT_MUSIC_TRACK
     return {
         "id": "00000000-0000-0000-0000-000000000000",
         "slug": "demo",

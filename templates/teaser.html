@@ -16,17 +16,16 @@
 {% block body %}
 {% include "partials/viewport_guards.html" %}
 
-<main
-  id="recipient-stage"
+<main id="recipient-stage"
   class="min-h-[100dvh] w-full bg-obsidian text-ivory orbital-rings-bg flex flex-col justify-between px-6"
-  style="padding-top: calc(env(safe-area-inset-top, 0px) + 20px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);"
->
+  style="padding-top: calc(env(safe-area-inset-top, 0px) + 20px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);">
   <!-- Top Telemetry Header -->
   <header class="flex items-center justify-between gap-2 pt-2">
     <span class="font-mono text-[10px] tracking-[0.2em] uppercase text-solar-gold">
       HUMAN WRAPPED // 2026
     </span>
-    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-solar-gold/35 bg-hull font-mono text-[9.5px] tracking-[0.16em] uppercase text-tau-emerald">
+    <span
+      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-solar-gold/35 bg-hull font-mono text-[9.5px] tracking-[0.16em] uppercase text-tau-emerald">
       <span class="w-1.5 h-1.5 rounded-full bg-tau-emerald animate-pulse"></span>
       TAU CETI DISPATCH
     </span>
@@ -44,7 +43,8 @@
     </div>
 
     <!-- Countdown Panel -->
-    <div id="countdown-panel" class="rounded-2xl border border-solar-gold/45 bg-hull/90 p-6 shadow-gold-glow text-center space-y-4">
+    <div id="countdown-panel"
+      class="rounded-2xl border border-solar-gold/45 bg-hull/90 p-6 shadow-gold-glow text-center space-y-4">
       <p class="font-mono text-[10.5px] tracking-[0.2em] uppercase text-solar-gold">
         UNLOCKS AT YOUR LOCAL CLOCK
       </p>
@@ -73,9 +73,32 @@
       </p>
     </div>
 
-    <!-- Email OTP Verification Gate (revealed when local countdown hits zero) -->
-    <div id="otp-gate-panel" class="hidden rounded-2xl border border-solar-gold/55 bg-hull/95 p-6 shadow-gold-glow space-y-4">
-      <div class="rounded-xl border border-solar-gold/40 bg-obsidian/90 px-3.5 py-2.5">
+    <!-- Transmission Armed Banner (shown after early OTP pre-registration before unlock time) -->
+    <div id="armed-panel"
+      class="{{ '' if wrapped.is_armed else 'hidden' }} rounded-2xl border border-tau-emerald/60 bg-hull/95 p-5 shadow-gold-glow text-center space-y-2.5">
+      <div
+        class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-tau-emerald/60 bg-obsidian font-mono text-[10px] tracking-[0.18em] uppercase text-tau-emerald">
+        <span class="w-1.5 h-1.5 rounded-full bg-tau-emerald animate-pulse"></span>
+        TRANSMISSION ARMED
+      </div>
+      <p class="text-sm leading-relaxed text-champagne">
+        We'll email your unlocked link as soon as your timer hits zero.
+      </p>
+      <form method="post" action="/w/{{ wrapped.slug }}/logout" class="pt-1">
+        <button type="submit"
+          class="font-mono text-[10.5px] text-ivory/55 hover:text-solar-gold underline underline-offset-4 transition">
+          Use a different browser / clear session
+        </button>
+      </form>
+    </div>
+
+    <!-- Email OTP Verification Gate (available early for pre-registration & at unlock time) -->
+    <div id="otp-gate-panel"
+      class="{{ 'hidden' if wrapped.is_armed else '' }} rounded-2xl border border-solar-gold/55 bg-hull/95 p-6 shadow-gold-glow space-y-4">
+      <div class="rounded-xl border border-solar-gold/40 bg-obsidian/90 px-3.5 py-2.5 space-y-1">
+        <p id="otp-early-hint" class="font-mono text-[10px] tracking-[0.14em] uppercase text-solar-gold">
+          VERIFY EMAIL TO ARM OR UNLOCK
+        </p>
         <p class="font-mono text-[11px] leading-relaxed text-champagne">
           Use your primary personal email—this Wrapped will permanently lock to it.
         </p>
@@ -83,61 +106,41 @@
 
       <form id="recipient-otp-request-form" class="space-y-3">
         <div>
-          <label for="recipient-email" class="block font-mono text-[10.5px] tracking-[0.16em] uppercase text-solar-gold/90 mb-1.5">
+          <label for="recipient-email"
+            class="block font-mono text-[10.5px] tracking-[0.16em] uppercase text-solar-gold/90 mb-1.5">
             Personal Email Address
           </label>
-          <input
-            id="recipient-email"
-            type="email"
-            required
-            autocomplete="email"
-            placeholder="you@example.com"
-            class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 text-sm text-ivory placeholder-ivory/35 focus:border-solar-gold focus:outline-none"
-          />
+          <input id="recipient-email" type="email" required autocomplete="email" placeholder="you@example.com"
+            class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 text-sm text-ivory placeholder-ivory/35 focus:border-solar-gold focus:outline-none" />
         </div>
-        <button
-          id="recipient-send-btn"
-          type="submit"
-          class="w-full rounded-lg bg-solar-gold px-4 py-3 font-display font-bold text-xs tracking-[0.1em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50"
-        >
+        <button id="recipient-send-btn" type="submit"
+          class="w-full rounded-lg bg-solar-gold px-4 py-3 font-display font-bold text-xs tracking-[0.1em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50">
           Send Unlock Code
         </button>
       </form>
 
       <form id="recipient-otp-verify-form" class="hidden pt-4 border-t border-solar-gold/20 space-y-3">
         <div>
-          <label for="recipient-otp-code" class="block font-mono text-[10.5px] tracking-[0.16em] uppercase text-solar-gold/90 mb-1.5">
+          <label for="recipient-otp-code"
+            class="block font-mono text-[10.5px] tracking-[0.16em] uppercase text-solar-gold/90 mb-1.5">
             6-Digit Unlock Code
           </label>
-          <input
-            id="recipient-otp-code"
-            type="text"
-            inputmode="numeric"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            required
+          <input id="recipient-otp-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
             placeholder="000000"
-            class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] text-center text-champagne placeholder-ivory/25 focus:border-solar-gold focus:outline-none"
-          />
+            class="w-full rounded-lg border border-solar-gold/35 bg-obsidian px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] text-center text-champagne placeholder-ivory/25 focus:border-solar-gold focus:outline-none" />
           <p class="mt-1.5 font-mono text-[10px] text-ivory/55">
             Expires in 10 minutes • Max 5 attempts
           </p>
         </div>
 
-        <button
-          id="recipient-verify-btn"
-          type="submit"
-          class="w-full rounded-lg bg-solar-gold px-4 py-3 font-display font-bold text-xs tracking-[0.1em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50"
-        >
+        <button id="recipient-verify-btn" type="submit"
+          class="w-full rounded-lg bg-solar-gold px-4 py-3 font-display font-bold text-xs tracking-[0.1em] uppercase text-obsidian hover:bg-champagne active:scale-[0.99] transition disabled:opacity-50">
           Unlock My 2026 Wrapped
         </button>
 
         <div class="flex items-center justify-between text-xs pt-1">
-          <button
-            id="recipient-resend-btn"
-            type="button"
-            class="font-mono text-[11px] text-solar-gold hover:text-champagne underline underline-offset-4 disabled:opacity-40 disabled:no-underline"
-          >
+          <button id="recipient-resend-btn" type="button"
+            class="font-mono text-[11px] text-solar-gold hover:text-champagne underline underline-offset-4 disabled:opacity-40 disabled:no-underline">
             Resend code
           </button>
           <span id="recipient-cooldown" class="font-mono text-[11px] text-ivory/60"></span>
@@ -151,7 +154,7 @@
   <!-- Bottom Mission Telemetry -->
   <footer class="text-center pb-1">
     <p class="font-mono text-[9.5px] tracking-[0.2em] uppercase text-ivory/45">
-      ZERO-EMAIL PRIVACY • SHA-256 RECIPIENT LOCK
+      FIST MY BUMP
     </p>
   </footer>
 </main>
@@ -161,5 +164,6 @@
 <script>
   window.__WRAPPED_GATE__ = {{ wrapped | tojson }};
 </script>
-<script src="/static/js/recipient_gate.js"></script>
+<script src="{{ asset_url('/static/js/ui_helpers.js') }}"></script>
+<script src="{{ asset_url('/static/js/recipient_gate.js') }}"></script>
 {% endblock %}

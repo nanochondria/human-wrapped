@@ -1,4 +1,5 @@
 import os
+from collections import deque
 from typing import Any
 
 from db import get_supabase
@@ -25,30 +26,28 @@ def create_signed_upload_url(object_path: str) -> dict[str, Any]:
 
 
 def wipe_all_storage_objects() -> int:
-    """Remove all objects inside the configured Supabase Storage bucket."""
+    """Recursively remove all objects at any folder depth inside the configured Supabase Storage bucket."""
     client = get_supabase()
     if client is None:
         raise RuntimeError("Supabase is not configured.")
-    bucket = get_bucket_name()
-    removed = 0
-    # Recursively list top-level entries and folders
-    entries = client.storage.from_(bucket).list() or []
-    paths_to_delete: list[str] = []
-    for entry in entries:
-        name = entry.get("name")
-        if not name:
-            continue
-        if entry.get("id") is None:
-            # Folder prefix
-            nested = client.storage.from_(bucket).list(name) or []
-            for child in nested:
-                cname = child.get("name")
-                if cname:
-                    paths_to_delete.append(f"{name}/{cname}")
-        else:
-            paths_to_delete.append(name)
+    bucket_api = client.storage.from_(get_bucket_name())
 
-    if paths_to_delete:
-        client.storage.from_(bucket).remove(paths_to_delete)
-        removed = len(paths_to_delete)
-    return removed
+    paths_to_delete: list[str] = []
+    queue: deque[str] = deque([""])
+
+    while queue:
+        prefix = queue.popleft()
+        entries = (bucket_api.list(prefix) if prefix else bucket_api.list()) or []
+        for entry in entries:
+            name = entry.get("name")
+            if not name:
+                continue
+            full_path = f"{prefix}/{name}" if prefix else name
+            if entry.get("id") is None:
+                queue.append(full_path)
+            else:
+                paths_to_delete.append(full_path)
+
+    for i in range(0, len(paths_to_delete), 100):
+        bucket_api.remove(paths_to_delete[i : i + 100])
+    return len(paths_to_delete)

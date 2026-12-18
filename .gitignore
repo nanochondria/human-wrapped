@@ -1,6 +1,8 @@
 # Secrets & environment files
 .env
 .env.*
+*.env
+*.local
 !.env.example
 *.pem
 *.key
@@ -11,6 +13,8 @@
 secrets/
 *credentials*.json
 *service-account*.json
+*.sqlite*
+*.db
 
 # Python & virtual environments
 .venv/
@@ -20,12 +24,18 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Downloaded binaries, logs & deployment cache
+# Downloaded binaries, temp files, logs & deployment cache
 bin/
 *.exe
 *.log
+*.tmp
+*.bak
+*.crdownload
 .vercel/
+supabase/.temp/
 
 # OS & editor files
 .DS_Store
 Thumbs.db
+.vscode/*
+!.vscode/settings.json

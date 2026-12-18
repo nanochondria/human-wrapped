@@ -88,10 +88,16 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ asset_url('/static/js/ambient_audio.js') }}"></script>
+<script src="{{ asset_url('/static/js/story_viewer.js') }}"></script>
 <script>
   (() => {
     const frameSlot = document.getElementById("desktop-frame-slot");
     const viewport = document.getElementById("story-viewport");
+    const jumpBtns = Array.from(document.querySelectorAll("[data-jump-slide]"));
+    const prevBtn = document.getElementById("preview-prev");
+    const nextBtn = document.getElementById("preview-next");
+    const counterEl = document.getElementById("preview-counter");
 
     function fitDesktopFrame() {
       if (!frameSlot || !viewport) return;
@@ -99,200 +105,38 @@
         viewport.style.transform = "";
         return;
       }
-      const availW = frameSlot.clientWidth;
-      const availH = frameSlot.clientHeight;
-      const scale = Math.min(1, availW / 390, availH / 844);
+      const scale = Math.min(1, frameSlot.clientWidth / 390, frameSlot.clientHeight / 844);
       viewport.style.transformOrigin = "center center";
       viewport.style.transform = `scale(${scale.toFixed(4)})`;
     }
 
     fitDesktopFrame();
     window.addEventListener("resize", fitDesktopFrame);
-    const wrappers = Array.from(document.querySelectorAll("[data-slide-wrapper]"));
-    const jumpBtns = Array.from(document.querySelectorAll("[data-jump-slide]"));
-    const prevBtn = document.getElementById("preview-prev");
-    const nextBtn = document.getElementById("preview-next");
-    const counterEl = document.getElementById("preview-counter");
-    const audioEl = document.getElementById("act3-audio");
-    const total = wrappers.length;
-    let current = 0;
-    let touchStartX = null;
-    let touchStartY = null;
-    let swipeIgnored = false;
-    let audioMuted = false;
-    let transmissionTimer = null;
 
-    function finishTransmissionIntro(section) {
-      if (transmissionTimer) {
-        clearTimeout(transmissionTimer);
-        transmissionTimer = null;
-      }
-      const introEl = section?.querySelector("[data-transmission-intro]");
-      const videoEl = section?.querySelector("video");
-      if (introEl) introEl.classList.add("hidden");
-      if (videoEl) {
-        const p = videoEl.play();
-        if (p && typeof p.catch === "function") p.catch(() => {});
-      }
-    }
-
-    function startTransmissionIntro(section) {
-      if (transmissionTimer) {
-        clearTimeout(transmissionTimer);
-        transmissionTimer = null;
-      }
-      const introEl = section?.querySelector("[data-transmission-intro]");
-      const textEl = section?.querySelector("[data-transmission-text]");
-      const videoEl = section?.querySelector("video");
-      if (videoEl) {
-        videoEl.pause();
-        try { videoEl.currentTime = 0; } catch (_) {}
-      }
-      if (!introEl || !textEl) return;
-      introEl.classList.remove("hidden");
-      textEl.classList.remove("blink-three");
-      void textEl.offsetWidth;
-      textEl.classList.add("blink-three");
-
-      introEl.onclick = (e) => {
-        e.stopPropagation();
-        finishTransmissionIntro(section);
-      };
-      transmissionTimer = setTimeout(() => {
-        finishTransmissionIntro(section);
-      }, 2450);
-    }
-
-    function syncAudioToggleIcons() {
-      document.querySelectorAll("[data-audio-toggle]").forEach((btn) => {
-        const unmuted = btn.querySelector('[data-audio-icon="unmuted"]');
-        const muted = btn.querySelector('[data-audio-icon="muted"]');
-        if (unmuted && muted) {
-          unmuted.classList.toggle("hidden", audioMuted);
-          muted.classList.toggle("hidden", !audioMuted);
+    const deck = window.initStoryDeck({
+      isPreview: true,
+      onSlideChange: (idx, total) => {
+        jumpBtns.forEach((btn, bIdx) => {
+          btn.classList.toggle("border-solar-gold", bIdx === idx);
+          btn.classList.toggle("text-solar-gold", bIdx === idx);
+        });
+        if (counterEl) {
+          counterEl.textContent = `${String(idx + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`;
         }
-      });
-    }
+      },
+    });
 
-    function playAct3AudioSync() {
-      if (!audioEl || audioMuted) return;
-      try {
-        audioEl.volume = 0.55;
-        const p = audioEl.play();
-        if (p && typeof p.catch === "function") p.catch(() => {});
-      } catch (_) {}
-    }
-
-    function showSlide(index, fromUserGesture = false) {
-      if (index < 0 || index >= total) return;
-      if (transmissionTimer) {
-        clearTimeout(transmissionTimer);
-        transmissionTimer = null;
-      }
-      document.querySelectorAll("video").forEach((v) => v.pause());
-
-      current = index;
-      wrappers.forEach((el, idx) => {
-        const active = idx === current;
-        el.classList.toggle("opacity-100", active);
-        el.classList.toggle("pointer-events-auto", active);
-        el.classList.toggle("z-10", active);
-        el.classList.toggle("opacity-0", !active);
-        el.classList.toggle("pointer-events-none", !active);
-        el.classList.toggle("z-0", !active);
-      });
-      jumpBtns.forEach((btn, idx) => {
-        btn.classList.toggle("border-solar-gold", idx === current);
-        btn.classList.toggle("text-solar-gold", idx === current);
-      });
-      if (counterEl) {
-        counterEl.textContent = `${String(current + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`;
-      }
-      const activeSection = wrappers[current]?.querySelector("[data-template-id]");
-      const templateId = activeSection?.getAttribute("data-template-id");
-      const isAct3 = templateId === "9";
-      if (templateId === "8") {
-        startTransmissionIntro(activeSection);
-      }
-      if (isAct3 && fromUserGesture) {
-        playAct3AudioSync();
-      } else if (!isAct3 && audioEl && !audioEl.paused) {
-        audioEl.pause();
-      }
-    }
-
-    prevBtn?.addEventListener("click", () => showSlide(current - 1, true));
-    nextBtn?.addEventListener("click", () => showSlide(current + 1, true));
+    prevBtn?.addEventListener("click", () => deck.showSlide(deck.getCurrent() - 1, true));
+    nextBtn?.addEventListener("click", () => deck.showSlide(deck.getCurrent() + 1, true));
     jumpBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        showSlide(Number(btn.getAttribute("data-jump-slide")), true);
-      });
+      btn.addEventListener("click", () => deck.showSlide(Number(btn.getAttribute("data-jump-slide")), true));
     });
-
-    document.querySelectorAll("[data-open-final-briefing]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        showSlide(total - 1, true);
-      });
-    });
-
-    document.querySelectorAll("[data-audio-toggle]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        audioMuted = !audioMuted;
-        if (audioEl) {
-          audioEl.muted = audioMuted;
-          if (!audioMuted && audioEl.paused) playAct3AudioSync();
-        }
-        syncAudioToggleIcons();
-      });
-    });
-
     document.querySelectorAll("[data-preview-reply-notice]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         alert("Preview Mode: On the live recipient link (/w/<slug>), this opens the Tau Ceti Reply Letter composer.");
       });
     });
-
-    // Tap left/right edges to navigate (ignoring buttons, links, video controls, scroll areas)
-    viewport?.addEventListener("click", (e) => {
-      if (e.target.closest('[data-swipe-ignore="true"], button, a, video, input, textarea')) return;
-      const rect = viewport.getBoundingClientRect();
-      const relX = e.clientX - rect.left;
-      if (relX < rect.width * 0.3) {
-        showSlide(current - 1, true);
-      } else {
-        showSlide(current + 1, true);
-      }
-    });
-
-    // Touch swipe navigation with gesture isolation
-    viewport?.addEventListener("touchstart", (e) => {
-      swipeIgnored = Boolean(e.target.closest('[data-swipe-ignore="true"], video, input, textarea'));
-      if (swipeIgnored || e.touches.length !== 1) return;
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-    }, { passive: true });
-
-    viewport?.addEventListener("touchend", (e) => {
-      if (swipeIgnored || touchStartX === null || e.changedTouches.length !== 1) return;
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      const dy = e.changedTouches[0].clientY - touchStartY;
-      touchStartX = null;
-      touchStartY = null;
-      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        if (dx < 0) showSlide(current + 1, true);
-        else showSlide(current - 1, true);
-      }
-    }, { passive: true });
-
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight") showSlide(current + 1, true);
-      if (e.key === "ArrowLeft") showSlide(current - 1, true);
-    });
-
-    showSlide(0, false);
   })();
 </script>
 {% endblock %}

@@ -15,7 +15,20 @@
   <!-- Top telemetry bar -->
   <div class="flex items-center justify-between gap-2 text-[10px] font-mono tracking-[0.18em] uppercase text-solar-gold/90">
     <span class="truncate">HUMAN WRAPPED // 2026</span>
-    <div class="flex items-center gap-2.5 shrink-0">
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        data-export-hide="true"
+        data-audio-toggle="true"
+        data-chrome-audio-toggle="true"
+        data-swipe-ignore="true"
+        aria-label="Toggle ambient music"
+        title="Mute / Unmute ambient audio"
+        class="w-6 h-6 rounded border border-solar-gold/40 bg-obsidian/70 text-solar-gold flex items-center justify-center text-[11px] hover:bg-solar-gold/15 active:scale-95 transition"
+      >
+        <span data-audio-icon="unmuted">🔊</span>
+        <span data-audio-icon="muted" class="hidden">🔇</span>
+      </button>
       {% if show_save %}
       <button
         type="button"

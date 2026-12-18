@@ -1,9 +1,12 @@
 (() => {
   const gate = window.__WRAPPED_GATE__;
   if (!gate) return;
+  const { safeJson, setStatus: setElStatus, startCooldown: runCooldown } = window.UIHelpers;
 
   const countdownPanel = document.getElementById("countdown-panel");
+  const armedPanel = document.getElementById("armed-panel");
   const otpPanel = document.getElementById("otp-gate-panel");
+  const otpEarlyHint = document.getElementById("otp-early-hint");
   const daysEl = document.getElementById("cd-days");
   const hoursEl = document.getElementById("cd-hours");
   const minsEl = document.getElementById("cd-mins");
@@ -22,6 +25,8 @@
   let unlockedUI = false;
   let cooldownTimer = null;
 
+  const setStatus = (msg, err = false) => setElStatus(statusEl, msg, err);
+
   function parseLocalTarget(isoStr) {
     const [datePart, timePart = "00:00:00"] = String(isoStr || "").split("T");
     const [y, m, d] = datePart.split("-").map(Number);
@@ -34,48 +39,31 @@
     return -new Date().getTimezoneOffset();
   }
 
-  async function safeJson(res) {
-    const text = await res.text();
-    try {
-      return JSON.parse(text);
-    } catch (_) {
-      return { detail: text || `HTTP ${res.status}` };
-    }
-  }
-
-  function setStatus(message, isError = false) {
-    if (!statusEl) return;
-    statusEl.textContent = message;
-    statusEl.classList.remove(
-      "hidden",
-      "border-astrophage/70",
-      "bg-astrophage/15",
-      "text-ivory",
-      "border-tau-emerald/60",
-      "bg-tau-emerald/10",
-      "text-champagne"
-    );
-    statusEl.classList.add(
-      ...(isError
-        ? ["border-astrophage/70", "bg-astrophage/15", "text-ivory"]
-        : ["border-tau-emerald/60", "bg-tau-emerald/10", "text-champagne"])
-    );
-  }
-
-  function showOtpGate() {
+  function showOtpOnly() {
     if (unlockedUI) return;
     unlockedUI = true;
     countdownPanel?.classList.add("hidden");
+    armedPanel?.classList.add("hidden");
     otpPanel?.classList.remove("hidden");
+    if (otpEarlyHint) otpEarlyHint.textContent = "UNLOCK WINDOW OPEN";
   }
 
-  const targetDate = parseLocalTarget(gate.unlock_local_dt);
+  const targetDate = gate.unlock_utc_at ? new Date(gate.unlock_utc_at) : parseLocalTarget(gate.unlock_local_dt);
 
   function updateCountdown() {
     if (unlockedUI) return;
+    if (gate.instant_unlock) {
+      showOtpOnly();
+      return;
+    }
     const diffMs = targetDate.getTime() - Date.now();
     if (diffMs <= 0) {
-      showOtpGate();
+      if (gate.is_armed) {
+        unlockedUI = true;
+        window.location.reload();
+        return;
+      }
+      showOtpOnly();
       return;
     }
     const totalSec = Math.floor(diffMs / 1000);
@@ -98,23 +86,7 @@
 
   function startCooldown(seconds) {
     if (cooldownTimer) clearInterval(cooldownTimer);
-    let left = seconds;
-    if (resendBtn) resendBtn.disabled = true;
-    if (sendBtn) sendBtn.disabled = true;
-
-    const tick = () => {
-      if (left <= 0) {
-        clearInterval(cooldownTimer);
-        if (resendBtn) resendBtn.disabled = false;
-        if (sendBtn) sendBtn.disabled = false;
-        if (cooldownEl) cooldownEl.textContent = "";
-        return;
-      }
-      if (cooldownEl) cooldownEl.textContent = `Resend in ${left}s`;
-      left -= 1;
-    };
-    tick();
-    cooldownTimer = setInterval(tick, 1000);
+    cooldownTimer = runCooldown(seconds, { resendBtn, sendBtn, cooldownEl, prefix: "Resend in " });
   }
 
   async function requestRecipientOtp() {

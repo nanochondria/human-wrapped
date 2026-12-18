@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS public.wrappeds (
     video_url TEXT,
     closing_letter TEXT NOT NULL DEFAULT '' CHECK (char_length(closing_letter) <= 2000),
     music_track TEXT,
+    pending_email_enc TEXT,
+    unlock_utc_at TIMESTAMPTZ,
+    unlock_email_sent_at TIMESTAMPTZ,
     unlocked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -91,3 +94,12 @@ BEGIN
             USING (bucket_id = 'wrapped2026');
     END IF;
 END $$;
+
+-- 6. Migration SQL for Early OTP Pre-Registration & Scheduled Unlock Delivery
+ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS pending_email_enc TEXT;
+ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS unlock_utc_at TIMESTAMPTZ;
+ALTER TABLE public.wrappeds ADD COLUMN IF NOT EXISTS unlock_email_sent_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS wrappeds_pending_unlock_idx
+    ON public.wrappeds (unlock_utc_at)
+    WHERE pending_email_enc IS NOT NULL AND unlock_email_sent_at IS NULL;

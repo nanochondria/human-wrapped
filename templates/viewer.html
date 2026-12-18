@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ wrapped.sender_name }} made a 2026 Human Wrapped for you{% endblock %}
+{% block html_class %}dark h-[100dvh] overflow-hidden{% endblock %}
+{% block body_class %}bg-obsidian text-ivory h-[100dvh] overflow-hidden antialiased{% endblock %}
+
+{% block head_meta %}
+<meta property="og:type" content="website" />
+<meta property="og:title" content="{{ og.title }}" />
+<meta property="og:description" content="{{ og.description }}" />
+<meta property="og:image" content="{{ og.image }}" />
+<meta property="og:url" content="{{ og.url }}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{{ og.title }}" />
+<meta name="twitter:description" content="{{ og.description }}" />
+<meta name="twitter:image" content="{{ og.image }}" />
+{% endblock %}
+
+{% block body %}
+{% include "partials/viewport_guards.html" %}
+
+<div id="recipient-stage" class="h-[100dvh] w-full overflow-hidden bg-obsidian text-ivory">
+  <div id="story-viewport" class="relative w-full h-full overflow-hidden bg-obsidian">
+    {% for item in story_slides %}
+      {% set slide = item.data %}
+      {% set slide_index = loop.index %}
+      {% set is_first_slide = loop.first %}
+      <div
+        data-slide-wrapper="{{ loop.index0 }}"
+        class="story-slide-container absolute inset-0 w-full h-full overflow-hidden transition-opacity duration-200 {{ 'opacity-100 pointer-events-auto z-10' if loop.first else 'opacity-0 pointer-events-none z-0' }}"
+      >
+        {% include item.template_path %}
+        {% if loop.index == total_slides - 1 and item.template_id != 8 %}
+        <div data-export-hide="true" class="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-6">
+          <button
+            type="button"
+            data-open-final-briefing="true"
+            data-swipe-ignore="true"
+            class="pointer-events-auto px-5 py-2.5 rounded-lg bg-solar-gold text-obsidian font-display font-bold text-[11px] tracking-[0.12em] uppercase hover:bg-champagne active:scale-95 transition shadow-gold-glow"
+          >
+            OPEN FINAL BRIEFING →
+          </button>
+        </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if music_track_info and music_track_info.url %}
+  <audio id="act3-audio" src="{{ music_track_info.url }}" loop preload="auto"></audio>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.__VIEWER_CTX__ = {
+    slug: {{ wrapped.slug | tojson }},
+    hasExistingReply: {{ (existing_reply is not none) | tojson }},
+    isAfterCutoff: {{ is_after_cutoff | tojson }},
+    replyUrl: {{ ("/w/" ~ wrapped.slug ~ "/reply") | tojson }}
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.3/dist/html-to-image.js"></script>
+<script src="{{ asset_url('/static/js/ambient_audio.js') }}"></script>
+<script src="{{ asset_url('/static/js/story_viewer.js') }}"></script>
+{% endblock %}

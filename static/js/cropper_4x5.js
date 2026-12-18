@@ -223,9 +223,15 @@
     { passive: false }
   );
 
+  // Enforce touch-action: none and block touchmove scroll/pull-to-refresh while panning
+  if (viewport) viewport.style.touchAction = "none";
+  if (canvas) canvas.style.touchAction = "none";
+  viewport?.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
   // Mouse & Touch Drag Pan (Pointer Events)
   viewport?.addEventListener("pointerdown", (e) => {
     if (!state) return;
+    e.preventDefault();
     state.dragging = true;
     state.lastX = e.clientX;
     state.lastY = e.clientY;
@@ -234,8 +240,9 @@
 
   viewport?.addEventListener("pointermove", (e) => {
     if (!state || !state.dragging) return;
-    const dx = e.clientX - state.lastX;
-    const dy = e.clientY - state.lastY;
+    const scaleFactor = viewport.clientWidth > 0 ? VIEW_W / viewport.clientWidth : 1;
+    const dx = (e.clientX - state.lastX) * scaleFactor;
+    const dy = (e.clientY - state.lastY) * scaleFactor;
     state.lastX = e.clientX;
     state.lastY = e.clientY;
     state.offsetX += dx;
