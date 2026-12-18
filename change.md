@@ -281,3 +281,10 @@ Chronological log of all files, configurations, templates, backend modules, visu
   - Changed `.vscode/*` + `!.vscode/settings.json` to `.vscode/` (plus `*.swp`, `*.swo`, `*~`).
   - Added `PRD.md`, `AGENTS.md`, `CROPPER.md`, `TEMPLATES.md`, and `change.md` to `.gitignore`.
 - **Untracked from Git index (`git rm --cached`):** Removed `.vscode/settings.json`, `PRD.md`, `AGENTS.md`, `CROPPER.md`, `TEMPLATES.md`, and `change.md` from version control while keeping them on disk locally.
+
+---
+
+## [Phase 25] GitHub Actions Scheduled Unlock Dispatcher
+- **Created `.github/workflows/dispatch-unlocks.yml`:**
+  - Runs every `5` minutes (`*/5 * * * *`) and supports manual `workflow_dispatch` triggers.
+  - Sends `POST /api/cron/dispatch-unlocks` to `vars.PUBLIC_BASE_URL` (defaulting to `https://human-wrapped.vercel.app`) with `X-Cron-Secret: ${{ secrets.CRON_SECRET }}`, `concurrency` guard, and `2`-minute job timeout.
